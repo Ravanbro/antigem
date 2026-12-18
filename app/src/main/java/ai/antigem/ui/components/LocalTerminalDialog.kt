@@ -405,6 +405,7 @@ fun LocalTerminalContent(
     var pillY by remember { mutableFloatStateOf(0f) }
     var pillPositionInitialized by remember { mutableStateOf(false) }
     var isDraggingPill by remember { mutableStateOf(false) }
+    var skipNextPillPositionApply by remember { mutableStateOf(false) }
 
     LaunchedEffect(savedCursorStyle, savedBufferSize) {
         LocalTerminalManager.updatePreferences(savedCursorStyle, savedBufferSize)
@@ -1034,9 +1035,20 @@ fun LocalTerminalContent(
                 }
 
                 LaunchedEffect(
-                    containerW, containerH, pillSize, safeLeft, safeTop, safeRight, sessionPillPosX, sessionPillPosY
+                    containerW, containerH, pillSize, safeLeft, safeTop, safeRight, sessionPillPosX, sessionPillPosY,
+                    isDraggingPill
                 ) {
-                    if (containerW <= 0f || containerH <= 0f || pillSize.width <= 0 || pillSize.height <= 0 || isDraggingPill) return@LaunchedEffect
+                    if (containerW <= 0f || containerH <= 0f || pillSize.width <= 0 || pillSize.height <= 0) return@LaunchedEffect
+                    if (isDraggingPill) {
+                        // Initialize once if the layout changed before/while the drag started, but never move the
+                        // pill under the user's finger afterwards.
+                        if (pillPositionInitialized) return@LaunchedEffect
+                    } else if (skipNextPillPositionApply) {
+                        // The drag just ended: the pill is already at its dragged position and persistPillPosition()
+                        // is saving that ratio; the next flow emission will apply it if needed.
+                        skipNextPillPositionApply = false
+                        return@LaunchedEffect
+                    }
                     val bounds = currentBounds()
                     val (x, y) = bounds.positionForRatio(sessionPillPosX, sessionPillPosY)
                     pillX = x
@@ -1062,10 +1074,12 @@ fun LocalTerminalContent(
                             detectDragGestures(
                                 onDragStart = { isDraggingPill = true },
                                 onDragEnd = {
+                                    skipNextPillPositionApply = true
                                     isDraggingPill = false
                                     persistPillPosition()
                                 },
                                 onDragCancel = {
+                                    skipNextPillPositionApply = true
                                     isDraggingPill = false
                                     persistPillPosition()
                                 },
