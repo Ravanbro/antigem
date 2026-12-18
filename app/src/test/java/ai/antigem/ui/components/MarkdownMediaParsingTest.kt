@@ -48,6 +48,16 @@ class MarkdownMediaParsingTest {
     }
 
     @Test
+    fun pathWithApostropheIsKept() {
+        val img = image("![Proof](/storage/emulated/0/Download/Bob's photo.png)")
+        assertEquals("/storage/emulated/0/Download/Bob's photo.png", img.url)
+        val videoClip = video("![Clip](/storage/emulated/0/Download/Bob's clip.mp4)")
+        assertEquals("/storage/emulated/0/Download/Bob's clip.mp4", videoClip.url)
+        val withTitle = image("""![Proof](/storage/emulated/0/Download/Bob's photo.png "Title")""")
+        assertEquals("/storage/emulated/0/Download/Bob's photo.png", withTitle.url)
+    }
+
+    @Test
     fun titleIsNotPartOfTheUrl() {
         val img = image("""![Proof](/storage/emulated/0/Download/chatproof.png "Ticket proof")""")
         assertEquals("Proof", img.alt)
