@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import ai.antigem.data.agent.queue.*
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyHubClient
+import ai.antigem.data.remote.AndroidRuntimeVariables
 import ai.antigem.data.remote.PromptExpansion
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.AiModel
@@ -812,7 +813,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         // Local: only what the user typed reaches the model (no app context, memory, commands or files)
         if (isLocalActive) {
-            localBackend.sendMessage(content, delivery)
+            localBackend.sendMessage(AndroidRuntimeVariables.resolve(content), delivery)
             return true
         }
         val refs = ai.antigem.data.files.AttachedFiles.refsOf(attachments)
@@ -822,7 +823,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val jarvis = ai.antigem.data.jarvis.JarvisController
         val chatId = currentConversation.value?.id
         // (EGM's commands tell a Jarvis chat to run the reviewers as task chats)
-        val typed = PromptExpansion.expand(content, jarvis = jarvis.isAttached && jarvis.isJarvisTarget(chatId))
+        val typed = AndroidRuntimeVariables.resolve(PromptExpansion.expand(content, jarvis = jarvis.isAttached && jarvis.isJarvisTarget(chatId)))
         val expanded = if (listed.isEmpty()) typed
             else listOf(typed, ai.antigem.data.files.AttachedFiles.block(listed)).filter { it.isNotBlank() }.joinToString("\n\n")
         // a Jarvis chat on screen: its message carries Jarvis' hidden note (or goes to the voice Jarvis chat as a typed turn)

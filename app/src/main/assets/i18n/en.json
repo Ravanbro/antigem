@@ -2118,6 +2118,7 @@
     "components.chatInputBar.recordVoiceNote": "Record voice note",
     "components.chatInputBar.replyToValue": "Reply to {value}...",
     "components.chatInputBar.gemini": "Gemini",
+    "components.chatInputBar.variablesFilledInWhenSent": "Filled in on send: {tokens}",
     "components.chatTelemetry.chatTelemetryTokens": "Chat Telemetry & Tokens",
     "components.chatTelemetry.inputTokens": "Input Tokens",
     "components.chatTelemetry.outputTokens": "Output Tokens",

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ImageNotSupported
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.rounded.CloseFullscreen
@@ -638,6 +639,7 @@ fun ChatInputBar(
 
     // derived, so the bar redraws only when the box turns empty / non-empty, not on every key press
     val hasText by remember(textFieldState) { derivedStateOf { textFieldState.text.isNotBlank() } }
+    val hasVariableToken by remember(textFieldState) { derivedStateOf { textFieldState.text.contains("{{") } }
     val canSend = hasText || attachments.isNotEmpty()
     val appQueue = messageQueue?.view?.collectAsState()?.value
     val queueEnabled = messageQueue?.settings?.collectAsState()?.value?.enabled == true
@@ -1038,6 +1040,30 @@ fun ChatInputBar(
                             }
                         }
                         }
+
+                    // Built-in runtime variables hint, only while the draft uses {{...}}
+                    if (hasVariableToken) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = L.components.chatInputBar.variablesFilledInWhenSent(ai.antigem.data.remote.RuntimeVariables.hint),
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
                     // 2. Attachments Preview (if any)
                     if (attachments.isNotEmpty() || isUploadingAttachment) {
