@@ -62,6 +62,14 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         }
     }
 
+    /**
+     * The schema changes are additive only (new tables/columns), so a newer file still has everything an older build
+     * reads and writes: keep it instead of throwing "Can't downgrade database" when a user rolls back to a stable build.
+     */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // no-op: older versions ignore the newer tables/columns and fill new NOT NULL columns from their defaults
+    }
+
     // ------------------------------------------------------------------ sessions
 
     fun putSession(s: TeamSession) {

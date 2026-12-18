@@ -65,6 +65,8 @@ object MiniAppScheduler {
             // v2: the notification's full options (color, buttons, style …) are kept with the reminder
             if (oldVersion < 2) db.execSQL("ALTER TABLE reminders ADD COLUMN opts TEXT")
         }
+        // additive only: a rolled-back build keeps reading/writing the same tables instead of crashing
+        override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
     }
 
     @Volatile private var db: Db? = null
