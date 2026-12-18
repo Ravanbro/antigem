@@ -91,6 +91,31 @@ class ProjectSearchTest {
         assertEquals("/p/src/c.kt", groups[2].path)
     }
 
+    @Test fun regexAnchorsWorkWithCrlfLineEndings() {
+        val result = ProjectSearch.replaceAll(
+            "one\r\ntwo\r\none\r\n",
+            "^one$",
+            "ONE",
+            ProjectSearchOptions(caseSensitive = true, regex = true)
+        )
+        assertNull(result.error)
+        assertEquals("ONE\r\ntwo\r\nONE\r\n", result.content)
+        assertEquals(2, result.matchCount)
+        assertEquals(LineChange(1, "one", "ONE"), result.changes[0])
+    }
+
+    @Test fun invalidReplacementGroupReturnsErrorAndLeavesContentAlone() {
+        val result = ProjectSearch.replaceAll(
+            "abc",
+            "(a)",
+            "$2",
+            ProjectSearchOptions(caseSensitive = true, regex = true)
+        )
+        assertNotNull(result.error)
+        assertEquals("abc", result.content)
+        assertEquals(0, result.matchCount)
+    }
+
     @Test fun groupMatchesEmptyReturnsEmpty() {
         assertTrue(ProjectSearch.groupMatches(emptyList(), "/p").isEmpty())
     }

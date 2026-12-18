@@ -83,7 +83,10 @@ object ProjectSearch {
             while (true) {
                 val newline = content.indexOf('\n', start)
                 val end = if (newline < 0) content.length else newline
-                val line = content.substring(start, end)
+                var lineEnd = end
+                val hasCr = lineEnd > start && content[lineEnd - 1] == '\r'
+                if (hasCr) lineEnd--
+                val line = content.substring(start, lineEnd)
                 var newLine = line
                 val matches = regex.findAll(line).toList()
                 if (matches.isNotEmpty()) {
@@ -96,6 +99,7 @@ object ProjectSearch {
                     if (changes.size < maxChanges) changes += LineChange(lineNumber, line, newLine)
                 }
                 out.append(newLine)
+                if (hasCr) out.append('\r')
                 if (newline < 0) break
                 out.append('\n')
                 start = newline + 1

@@ -343,7 +343,8 @@ fun ProjectSidebar(
                 onOpenResult = onOpenSearchResult,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f),
+                scope = treeScope
             )
         } else {
             // --- 3. Explorer Action Bar (Refresh, New File, New Folder) ---

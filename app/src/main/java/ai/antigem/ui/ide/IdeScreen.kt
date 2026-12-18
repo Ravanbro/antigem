@@ -359,9 +359,10 @@ fun IdeScreen(
     HideFromTalkBackWhile(currentEditorView, !isVisible || sidebarOpen || (runnerSession != null && isRunnerMaximized))
 
     /** Opens a file through the same size and type checks as everywhere else; a new tap cancels the last open. */
-    fun openInIde(path: String, name: String, size: Long, force: Boolean = false) {
+    fun openInIde(path: String, name: String, size: Long, force: Boolean = false, goToLine: Int? = null) {
         openJob[0]?.cancel()
         openingPath = null
+        pendingGoToLine = goToLine?.let { path to it }
         openJob[0] = coroutineScope.launch {
             // most files open in a few ms: the row's spinner only shows for a slow one
             val spinner = launch {
@@ -371,10 +372,12 @@ fun IdeScreen(
             try {
                 when (val r = IdeFileLauncher.open(path, name, size, force)) {
                     is IdeFileLauncher.Outcome.Opened -> drawerState.close()
-                    is IdeFileLauncher.Outcome.NeedsConfirm -> binaryWarningDialog = BinaryWarningTab(path, name, size, r.mimeType)
-                    is IdeFileLauncher.Outcome.Failed ->
+                    is IdeFileLauncher.Outcome.NeedsConfirm -> binaryWarningDialog = BinaryWarningTab(path, name, size, r.mimeType, goToLine)
+                    is IdeFileLauncher.Outcome.Failed -> {
+                        pendingGoToLine = null
                         if (r.tooLarge) tooLargeDialog = TooLargeFile(path, name, r.message)
                         else Toast.makeText(context, r.message, Toast.LENGTH_LONG).show()
+                    }
                 }
             } finally {
                 spinner.cancel()
@@ -420,8 +423,7 @@ fun IdeScreen(
                     },
                     onOpenFile = { node -> openInIde(node.path, node.name, node.size) },
                     onOpenSearchResult = { path, line ->
-                        pendingGoToLine = path to line
-                        openInIde(path, File(path).name, -1)
+                        openInIde(path, File(path).name, -1, goToLine = line)
                     },
                     onOpenFileDiff = { filePath, isStaged ->
                         coroutineScope.launch {
@@ -1926,7 +1928,10 @@ fun IdeScreen(
             // Binary / Non-Text File Warning Confirmation Dialog
             binaryWarningDialog?.let { tabInfo ->
                 AlertDialog(
-                    onDismissRequest = { binaryWarningDialog = null },
+                    onDismissRequest = {
+                        binaryWarningDialog = null
+                        pendingGoToLine = null
+                    },
                     icon = {
                         Icon(
                             imageVector = Icons.Default.WarningAmber,
@@ -1956,7 +1961,7 @@ fun IdeScreen(
                         Button(
                             onClick = {
                                 binaryWarningDialog = null
-                                openInIde(tabInfo.path, tabInfo.name, tabInfo.size, force = true)
+                                openInIde(tabInfo.path, tabInfo.name, tabInfo.size, force = true, goToLine = tabInfo.goToLine)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ai.antigem.theme.AppColors.warning)
                         ) {
@@ -1964,7 +1969,10 @@ fun IdeScreen(
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { binaryWarningDialog = null }) {
+                        TextButton(onClick = {
+                            binaryWarningDialog = null
+                            pendingGoToLine = null
+                        }) {
                             Text(L.common.cancel)
                         }
                     }
@@ -2227,7 +2235,8 @@ data class BinaryWarningTab(
     val path: String,
     val name: String,
     val size: Long,
-    val mimeType: String
+    val mimeType: String,
+    val goToLine: Int? = null
 )
 
 /** A file the IDE refused for its size, with the reason shown to the user. */

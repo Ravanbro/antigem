@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,7 +45,13 @@ import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.components.a11yMinTouchTarget
 import ai.antigem.ui.components.rememberTalkBackOn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val MAX_PREVIEW_FILES = 200
+private const val MAX_PREVIEW_BYTES = 32L * 1024 * 1024
 
 data class PlannedFileReplace(
     val path: String,
@@ -74,7 +80,13 @@ class ProjectSearchUiState {
     var replacing by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var preview by mutableStateOf<ReplacementPreview?>(null)
+    var resultQuery by mutableStateOf<String?>(null)
+    var resultOptions by mutableStateOf<ProjectSearchOptions?>(null)
     var generation = 0
+
+    val currentOptions: ProjectSearchOptions get() = ProjectSearchOptions(caseSensitive = caseSensitive, regex = useRegex)
+    val resultsAreCurrent: Boolean
+        get() = !loading && matches.isNotEmpty() && resultQuery == query && resultOptions == currentOptions
 }
 
 @Composable
@@ -82,12 +94,13 @@ fun ProjectSearchPanel(
     projectPath: String?,
     state: ProjectSearchUiState,
     onOpenResult: (path: String, line: Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scope: CoroutineScope = rememberCoroutineScope(),
 ) {
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val talkBackOn = rememberTalkBackOn()
     val groups = remember(state.matches, projectPath) { ProjectSearch.groupMatches(state.matches, projectPath.orEmpty()) }
+    val currentOptions = state.currentOptions
 
     LaunchedEffect(projectPath) {
         if (state.projectPath != projectPath) {
@@ -99,6 +112,8 @@ fun ProjectSearchPanel(
             state.replacing = false
             state.error = null
             state.preview = null
+            state.resultQuery = null
+            state.resultOptions = null
         }
     }
 
@@ -106,11 +121,16 @@ fun ProjectSearchPanel(
         val path = projectPath
         val q = state.query
         if (path.isNullOrBlank() || q.isEmpty()) return
-        val options = ProjectSearchOptions(caseSensitive = state.caseSensitive, regex = state.useRegex)
+        val options = state.currentOptions
         when (val compiled = ProjectSearch.compile(q, options)) {
             is CompiledSearchQuery.Invalid -> {
+                state.generation++
+                state.loading = false
                 state.error = L.ide.projectSearch.invalidRegex(compiled.message)
                 state.matches = emptyList()
+                state.preview = null
+                state.resultQuery = null
+                state.resultOptions = null
                 state.hasSearched = true
                 return
             }
@@ -118,23 +138,29 @@ fun ProjectSearchPanel(
             is CompiledSearchQuery.Ok -> Unit
         }
         val gen = ++state.generation
-        val caseSensitive = state.caseSensitive
-        val regex = state.useRegex
         state.loading = true
         state.error = null
         state.hasSearched = true
+        // Never let Replace All act on the previous query's file list while the new search runs.
+        state.matches = emptyList()
+        state.preview = null
+        state.resultQuery = null
+        state.resultOptions = null
         scope.launch {
-            val result = IdeApiClient.searchCode(q, path, caseSensitive = caseSensitive, regex = regex)
+            val result = IdeApiClient.searchCode(q, path, caseSensitive = options.caseSensitive, regex = options.regex)
             if (gen != state.generation) return@launch
             state.matches = result
+            state.resultQuery = q
+            state.resultOptions = options
             state.loading = false
         }
     }
 
     fun buildPreview(onlyGroup: FileMatchGroup? = null) {
-        val q = state.query
+        // Use the query/options that produced the shown matches, never a newer unsubmitted draft query.
+        val q = state.resultQuery ?: return
+        val options = state.resultOptions ?: return
         if (q.isEmpty()) return
-        val options = ProjectSearchOptions(caseSensitive = state.caseSensitive, regex = state.useRegex)
         val compiled = when (val c = ProjectSearch.compile(q, options)) {
             is CompiledSearchQuery.Ok -> c
             is CompiledSearchQuery.Invalid -> {
@@ -152,28 +178,40 @@ fun ProjectSearchPanel(
         scope.launch {
             val planned = ArrayList<PlannedFileReplace>()
             var failure: String? = null
-            for (group in targetGroups) {
-                val content = IdeApiClient.readFile(group.path)
-                if (content == null) {
-                    failure = L.ide.projectSearch.readFailed(group.relativePath)
-                    break
+            var totalBytes = 0L
+            try {
+                for (group in targetGroups) {
+                    if (planned.size >= MAX_PREVIEW_FILES) {
+                        failure = L.ide.projectSearch.tooManyFiles(MAX_PREVIEW_FILES, (MAX_PREVIEW_BYTES / (1024 * 1024)).toInt())
+                        break
+                    }
+                    val content = IdeApiClient.readFile(group.path)
+                    if (content == null) {
+                        failure = L.ide.projectSearch.readFailed(group.relativePath)
+                        break
+                    }
+                    totalBytes += content.length.toLong() * 2
+                    if (totalBytes > MAX_PREVIEW_BYTES) {
+                        failure = L.ide.projectSearch.tooManyFiles(MAX_PREVIEW_FILES, (MAX_PREVIEW_BYTES / (1024 * 1024)).toInt())
+                        break
+                    }
+                    val result = withContext(Dispatchers.Default) {
+                        ProjectSearch.replaceAll(content, compiled.regex, replacement, options.regex)
+                    }
+                    if (result.error != null) {
+                        failure = L.ide.projectSearch.invalidReplacement(result.error)
+                        break
+                    }
+                    if (result.matchCount > 0) {
+                        planned += PlannedFileReplace(
+                            group.path, group.relativePath, content, result.content, result.matchCount, result.changes
+                        )
+                    }
                 }
-                val result = ProjectSearch.replaceAll(content, compiled.regex, replacement, options.regex)
-                if (result.error != null) {
-                    failure = L.ide.projectSearch.invalidReplacement(result.error)
-                    break
-                }
-                if (result.matchCount > 0) {
-                    planned += PlannedFileReplace(
-                        group.path, group.relativePath, content, result.content, result.matchCount, result.changes
-                    )
-                }
+            } finally {
+                if (gen == state.generation) state.replacing = false
             }
-            if (gen != state.generation) {
-                state.replacing = false
-                return@launch
-            }
-            state.replacing = false
+            if (gen != state.generation) return@launch
             when {
                 failure != null -> state.error = failure
                 planned.isEmpty() -> state.error = L.ide.projectSearch.noChanges
@@ -191,33 +229,34 @@ fun ProjectSearchPanel(
             var replacedFiles = 0
             var replacedMatches = 0
             var failed = 0
-            for (file in plan.files) {
-                val result = IdeApiClient.saveFileDetailed(
-                    path = file.path,
-                    content = file.newContent,
-                    expectedHash = computeSha256(file.originalContent),
-                    force = false
-                )
-                if (result is FileSaveResult.Success) {
-                    replacedFiles++
-                    replacedMatches += file.matchCount
-                    IdeDaemonManager.updateTabFromDisk(file.path, file.newContent, result.hash)
-                } else {
-                    failed++
+            try {
+                for (file in plan.files) {
+                    val result = IdeApiClient.saveFileDetailed(
+                        path = file.path,
+                        content = file.newContent,
+                        expectedHash = computeSha256(file.originalContent),
+                        force = false
+                    )
+                    if (result is FileSaveResult.Success) {
+                        replacedFiles++
+                        replacedMatches += file.matchCount
+                        IdeDaemonManager.updateTabFromDisk(file.path, file.newContent, result.hash)
+                    } else {
+                        failed++
+                    }
                 }
+            } finally {
+                if (gen == state.generation) state.replacing = false
             }
-            if (gen != state.generation) {
-                state.replacing = false
-                return@launch
+            if (failed > 0 || replacedFiles > 0) {
+                val message = when {
+                    replacedFiles == 0 && failed > 0 -> L.ide.projectSearch.replaceFailed
+                    failed > 0 -> L.ide.projectSearch.replacedWithFailures(replacedMatches, replacedFiles, failed)
+                    else -> L.ide.projectSearch.replacedResult(replacedMatches, replacedFiles)
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
-            state.replacing = false
-            val message = when {
-                replacedFiles == 0 && failed > 0 -> L.ide.projectSearch.replaceFailed
-                failed > 0 -> L.ide.projectSearch.replacedWithFailures(replacedMatches, replacedFiles, failed)
-                else -> L.ide.projectSearch.replacedResult(replacedMatches, replacedFiles)
-            }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            if (replacedFiles > 0) runSearch()
+            if (gen == state.generation && replacedFiles > 0) runSearch()
         }
     }
 
@@ -246,10 +285,16 @@ fun ProjectSearchPanel(
                 {
                     IconButton(
                         onClick = {
+                            state.generation++
                             state.query = ""
                             state.matches = emptyList()
                             state.hasSearched = false
+                            state.loading = false
+                            state.replacing = false
                             state.error = null
+                            state.preview = null
+                            state.resultQuery = null
+                            state.resultOptions = null
                         },
                         modifier = Modifier.a11yMinTouchTarget(talkBackOn).size(30.dp)
                     ) {
@@ -258,7 +303,7 @@ fun ProjectSearchPanel(
                 }
             } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { runSearch() })
+            keyboardActions = KeyboardActions(onSearch = { if (!state.loading && !state.replacing) runSearch() })
         )
         Spacer(modifier = Modifier.height(4.dp))
         OutlinedTextField(
@@ -309,7 +354,7 @@ fun ProjectSearchPanel(
             Spacer(modifier = Modifier.weight(1f))
             OutlinedButton(
                 onClick = { buildPreview() },
-                enabled = state.matches.isNotEmpty() && state.query.isNotEmpty() && !state.replacing,
+                enabled = state.resultsAreCurrent && state.query.isNotEmpty() && !state.replacing && !state.loading,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 modifier = Modifier.height(32.dp)
             ) {
@@ -368,7 +413,7 @@ fun ProjectSearchPanel(
                             }
                             IconButton(
                                 onClick = { buildPreview(group) },
-                                enabled = state.query.isNotEmpty() && !state.replacing,
+                                enabled = state.resultsAreCurrent && !state.replacing && !state.loading,
                                 modifier = Modifier.a11yMinTouchTarget(talkBackOn).size(28.dp)
                             ) {
                                 Icon(
@@ -494,7 +539,7 @@ private fun SearchToggleChip(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         modifier = Modifier
             .a11yMinTouchTarget(talkBackOn)
-            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
             .semantics { this.contentDescription = contentDescription }
     ) {
         Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {

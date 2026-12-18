@@ -3681,21 +3681,22 @@
     "ide.projectSearch.readFailed": "Could not read {path}",
     "ide.projectSearch.replacePreviewTitle": "Replace preview",
     "ide.projectSearch.replacePreviewSummary": {
-      "one": "Replace {count} match in {files} file?",
-      "other": "Replace {count} matches in {files} files?"
+      "one": "Replace {count} match across {files} file(s)?",
+      "other": "Replace {count} matches across {files} file(s)?"
     },
     "ide.projectSearch.matchCount": {
       "one": "{count} match",
       "other": "{count} matches"
     },
     "ide.projectSearch.replacedResult": {
-      "one": "Replaced {count} match in {files} file",
-      "other": "Replaced {count} matches in {files} files"
+      "one": "Replaced {count} match across {files} file(s)",
+      "other": "Replaced {count} matches across {files} file(s)"
     },
     "ide.projectSearch.replacedWithFailures": {
-      "one": "Replaced {count} match in {files} file; {failed} file failed",
-      "other": "Replaced {count} matches in {files} files; {failed} file failed"
+      "one": "Replaced {count} match across {files} file(s); {failed} failed to save",
+      "other": "Replaced {count} matches across {files} file(s); {failed} failed to save"
     },
+    "ide.projectSearch.tooManyFiles": "Too many files or too much text to replace at once (limit {files} files / {mb} MB). Narrow the search.",
     "ide.projectSearch.replaceFailed": "Replace failed",
     "ide.screen.renamedToNewname": "Renamed to '{newName}'",
     "ide.screen.failedToRename": "Failed to rename",
