@@ -37,6 +37,7 @@ import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.daemon.SearchMatch
 import ai.antigem.data.daemon.computeSha256
 import ai.antigem.data.ide.CompiledSearchQuery
+import ai.antigem.data.ide.FileMatchGroup
 import ai.antigem.data.ide.LineChange
 import ai.antigem.data.ide.ProjectSearch
 import ai.antigem.data.ide.ProjectSearchOptions
@@ -87,6 +88,20 @@ class ProjectSearchUiState {
     val currentOptions: ProjectSearchOptions get() = ProjectSearchOptions(caseSensitive = caseSensitive, regex = useRegex)
     val resultsAreCurrent: Boolean
         get() = !loading && matches.isNotEmpty() && resultQuery == query && resultOptions == currentOptions
+
+    /** Drops results and bumps the generation so in-flight work for a previous project is ignored. */
+    fun resetForProject(path: String?) {
+        projectPath = path
+        generation++
+        matches = emptyList()
+        hasSearched = false
+        loading = false
+        replacing = false
+        error = null
+        preview = null
+        resultQuery = null
+        resultOptions = null
+    }
 }
 
 @Composable
@@ -104,16 +119,7 @@ fun ProjectSearchPanel(
 
     LaunchedEffect(projectPath) {
         if (state.projectPath != projectPath) {
-            state.projectPath = projectPath
-            state.generation++
-            state.matches = emptyList()
-            state.hasSearched = false
-            state.loading = false
-            state.replacing = false
-            state.error = null
-            state.preview = null
-            state.resultQuery = null
-            state.resultOptions = null
+            state.resetForProject(projectPath)
         }
     }
 
@@ -126,6 +132,7 @@ fun ProjectSearchPanel(
             is CompiledSearchQuery.Invalid -> {
                 state.generation++
                 state.loading = false
+                state.replacing = false
                 state.error = L.ide.projectSearch.invalidRegex(compiled.message)
                 state.matches = emptyList()
                 state.preview = null
@@ -139,6 +146,7 @@ fun ProjectSearchPanel(
         }
         val gen = ++state.generation
         state.loading = true
+        state.replacing = false
         state.error = null
         state.hasSearched = true
         // Never let Replace All act on the previous query's file list while the new search runs.
@@ -179,12 +187,14 @@ fun ProjectSearchPanel(
             val planned = ArrayList<PlannedFileReplace>()
             var failure: String? = null
             var totalBytes = 0L
+            var checkedFiles = 0
             try {
                 for (group in targetGroups) {
-                    if (planned.size >= MAX_PREVIEW_FILES) {
+                    if (checkedFiles >= MAX_PREVIEW_FILES) {
                         failure = L.ide.projectSearch.tooManyFiles(MAX_PREVIEW_FILES, (MAX_PREVIEW_BYTES / (1024 * 1024)).toInt())
                         break
                     }
+                    checkedFiles++
                     val content = IdeApiClient.readFile(group.path)
                     if (content == null) {
                         failure = L.ide.projectSearch.readFailed(group.relativePath)
@@ -209,7 +219,7 @@ fun ProjectSearchPanel(
                     }
                 }
             } finally {
-                if (gen == state.generation) state.replacing = false
+                state.replacing = false
             }
             if (gen != state.generation) return@launch
             when {
@@ -231,10 +241,12 @@ fun ProjectSearchPanel(
             var failed = 0
             try {
                 for (file in plan.files) {
+                    if (gen != state.generation) break
+                    val expectedHash = withContext(Dispatchers.Default) { computeSha256(file.originalContent) }
                     val result = IdeApiClient.saveFileDetailed(
                         path = file.path,
                         content = file.newContent,
-                        expectedHash = computeSha256(file.originalContent),
+                        expectedHash = expectedHash,
                         force = false
                     )
                     if (result is FileSaveResult.Success) {
@@ -246,8 +258,9 @@ fun ProjectSearchPanel(
                     }
                 }
             } finally {
-                if (gen == state.generation) state.replacing = false
+                state.replacing = false
             }
+            if (gen != state.generation) return@launch
             if (failed > 0 || replacedFiles > 0) {
                 val message = when {
                     replacedFiles == 0 && failed > 0 -> L.ide.projectSearch.replaceFailed
@@ -256,7 +269,7 @@ fun ProjectSearchPanel(
                 }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
-            if (gen == state.generation && replacedFiles > 0) runSearch()
+            if (replacedFiles > 0) runSearch()
         }
     }
 
@@ -331,7 +344,7 @@ fun ProjectSearchPanel(
             Spacer(modifier = Modifier.weight(1f))
             Button(
                 onClick = { runSearch() },
-                enabled = state.query.isNotEmpty() && !state.loading,
+                enabled = state.query.isNotEmpty() && !state.loading && !state.replacing,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 modifier = Modifier.height(34.dp)
             ) {

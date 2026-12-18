@@ -80,6 +80,9 @@ fun ProjectSidebar(
     var projectsDropdownExpanded by mutableStateOf(false)
     var selectedTab by remember { mutableStateOf(SidebarTab.EXPLORER) }
     val projectSearchState = remember { ProjectSearchUiState() }
+    LaunchedEffect(activeProject?.path) {
+        projectSearchState.resetForProject(activeProject?.path)
+    }
     var showCreateFileDialog by remember { mutableStateOf<String?>(null) } // parentPath
     var isNewFolderMode by remember { mutableStateOf(false) }
     var newItemName by remember { mutableStateOf("") }

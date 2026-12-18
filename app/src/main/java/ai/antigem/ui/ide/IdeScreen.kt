@@ -125,6 +125,7 @@ fun IdeScreen(
     var conflictDialogTab by remember { mutableStateOf<OpenTab?>(null) }
     var autoUpdateNotification by remember { mutableStateOf<String?>(null) }
     var currentEditorView by remember { mutableStateOf<CodeEditorView?>(null) }
+    var currentEditorPath by remember { mutableStateOf<String?>(null) }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
@@ -318,17 +319,20 @@ fun IdeScreen(
 
     val activeTab = openTabs.find { it.path == activeTabPath }
 
-    // A project-search result was tapped: wait for its tab/editor to be shown, then jump to its line.
-    LaunchedEffect(activeTabPath, currentEditorView, pendingGoToLine) {
-        val target = pendingGoToLine ?: return@LaunchedEffect
-        if (activeTabPath == target.first && currentEditorView != null) {
-            currentEditorView?.goToLine(target.second)
-            pendingGoToLine = null
-        }
-    }
     val activeExt = remember(activeTab?.name) { activeTab?.name?.substringAfterLast('.', "")?.lowercase() ?: "" }
     val isImageFile = activeExt in IdeFileLauncher.VIEWER_IMAGE_EXTS
     val isSvgFile = activeExt == "svg"
+
+    // A project-search result was tapped: wait for its tab/editor to be shown, then jump to its line.
+    LaunchedEffect(activeTabPath, currentEditorView, currentEditorPath, pendingGoToLine, isImageFile, isSvgFile) {
+        val target = pendingGoToLine ?: return@LaunchedEffect
+        if (activeTabPath == target.first && currentEditorPath == target.first && currentEditorView != null) {
+            currentEditorView?.goToLine(target.second)
+            pendingGoToLine = null
+        } else if (activeTabPath == target.first && (isImageFile || isSvgFile)) {
+            pendingGoToLine = null
+        }
+    }
     var showSvgSource by remember(activeTabPath) { mutableStateOf(false) }
     // a Markdown tab opens as source; the top bar's eye button switches it to the rendered preview and back
     val isMarkdownFile = activeTab != null && FileKinds.of(activeTab.name) == ai.antigem.data.files.FileKind.MARKDOWN
@@ -1566,10 +1570,12 @@ fun IdeScreen(
                                             currentMatchIndex = idx
                                         }
                                         currentEditorView = this
+                                        currentEditorPath = activeTab.path
                                     }
                                 },
                                 update = { view ->
                                     currentEditorView = view
+                                    currentEditorPath = activeTab.path
                                     view.applyThemeColors(editorThemeColors)
                                     view.editor.isFocusable = isVisible
                                     view.editor.isFocusableInTouchMode = isVisible
@@ -1603,6 +1609,7 @@ fun IdeScreen(
                                 onRelease = { view ->
                                     if (currentEditorView == view) {
                                         currentEditorView = null
+                                        currentEditorPath = null
                                     }
                                 },
                                 modifier = Modifier
