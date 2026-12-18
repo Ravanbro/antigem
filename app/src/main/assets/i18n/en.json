@@ -3664,6 +3664,39 @@
     "ide.projectSidebar.folder": "Folder",
     "ide.projectSidebar.file": "File",
     "ide.projectSidebar.areYouSureYouWantTo": "Are you sure you want to permanently delete \"{name}\"? This action cannot be undone.",
+    "ide.projectSidebar.search": "Search",
+    "ide.projectSearch.openProjectToSearch": "Open a project to search",
+    "ide.projectSearch.searchPlaceholder": "Search in project...",
+    "ide.projectSearch.replacePlaceholder": "Replace with...",
+    "ide.projectSearch.matchCase": "Match case",
+    "ide.projectSearch.useRegex": "Use regular expression",
+    "ide.projectSearch.search": "Search",
+    "ide.projectSearch.replaceAll": "Replace All",
+    "ide.projectSearch.replaceInFile": "Replace in this file",
+    "ide.projectSearch.replace": "Replace",
+    "ide.projectSearch.noMatches": "No matches found",
+    "ide.projectSearch.noChanges": "No matches to replace",
+    "ide.projectSearch.invalidRegex": "Invalid regular expression: {message}",
+    "ide.projectSearch.invalidReplacement": "Invalid replacement: {message}",
+    "ide.projectSearch.readFailed": "Could not read {path}",
+    "ide.projectSearch.replacePreviewTitle": "Replace preview",
+    "ide.projectSearch.replacePreviewSummary": {
+      "one": "Replace {count} match in {files} file?",
+      "other": "Replace {count} matches in {files} files?"
+    },
+    "ide.projectSearch.matchCount": {
+      "one": "{count} match",
+      "other": "{count} matches"
+    },
+    "ide.projectSearch.replacedResult": {
+      "one": "Replaced {count} match in {files} file",
+      "other": "Replaced {count} matches in {files} files"
+    },
+    "ide.projectSearch.replacedWithFailures": {
+      "one": "Replaced {count} match in {files} file; {failed} file failed",
+      "other": "Replaced {count} matches in {files} files; {failed} file failed"
+    },
+    "ide.projectSearch.replaceFailed": "Replace failed",
     "ide.screen.renamedToNewname": "Renamed to '{newName}'",
     "ide.screen.failedToRename": "Failed to rename",
     "ide.screen.deleted": "Deleted",

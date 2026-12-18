@@ -607,16 +607,22 @@ object IdeApiClient {
         }
     }
 
-    suspend fun searchCode(query: String, dir: String? = null): List<SearchMatch> = withContext(Dispatchers.IO) {
+    suspend fun searchCode(
+        query: String,
+        dir: String? = null,
+        caseSensitive: Boolean = true,
+        regex: Boolean = true
+    ): List<SearchMatch> = withContext(Dispatchers.IO) {
         try {
             val encodedQ = java.net.URLEncoder.encode(query, "UTF-8")
-            val url = if (!dir.isNullOrBlank()) {
-                "$baseUrl/api/search?q=$encodedQ&dir=${java.net.URLEncoder.encode(dir, "UTF-8")}"
-            } else {
-                "$baseUrl/api/search?q=$encodedQ"
+            val url = StringBuilder("$baseUrl/api/search?q=$encodedQ")
+            if (!dir.isNullOrBlank()) {
+                url.append("&dir=${java.net.URLEncoder.encode(dir, "UTF-8")}")
             }
+            if (!caseSensitive) url.append("&case=0")
+            if (!regex) url.append("&regex=0")
 
-            val request = Request.Builder().url(url).get().build()
+            val request = Request.Builder().url(url.toString()).get().build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext emptyList()
                 val bodyStr = response.body?.string() ?: return@withContext emptyList()

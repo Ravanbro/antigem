@@ -50,7 +50,8 @@ import ai.antigem.i18n.L
 
 enum class SidebarTab {
     EXPLORER,
-    SOURCE_CONTROL
+    SOURCE_CONTROL,
+    SEARCH
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +68,7 @@ fun ProjectSidebar(
     onRemoveProject: (ProjectItem) -> Unit = {},
     onCreateProjectRequested: () -> Unit,
     onOpenFile: (FileNode) -> Unit,
+    onOpenSearchResult: (path: String, line: Int) -> Unit = { _, _ -> },
     onOpenFileDiff: (filePath: String, isStaged: Boolean) -> Unit = { _, _ -> },
     onCreateFile: (parentPath: String, name: String, isDir: Boolean) -> Unit,
     onRenameFile: (oldPath: String, newPath: String) -> Unit = { _, _ -> },
@@ -77,6 +79,7 @@ fun ProjectSidebar(
 ) {
     var projectsDropdownExpanded by mutableStateOf(false)
     var selectedTab by remember { mutableStateOf(SidebarTab.EXPLORER) }
+    val projectSearchState = remember { ProjectSearchUiState() }
     var showCreateFileDialog by remember { mutableStateOf<String?>(null) } // parentPath
     var isNewFolderMode by remember { mutableStateOf(false) }
     var newItemName by remember { mutableStateOf("") }
@@ -294,12 +297,50 @@ fun ProjectSidebar(
                     )
                 }
             }
+
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (selectedTab == SidebarTab.SEARCH) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .weight(1f)
+                    .a11yMinTouchTarget(talkBackOn)
+                    .selectable(selected = selectedTab == SidebarTab.SEARCH, role = Role.Tab) { selectedTab = SidebarTab.SEARCH }
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                        tint = if (selectedTab == SidebarTab.SEARCH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = L.ide.projectSidebar.search,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (selectedTab == SidebarTab.SEARCH) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selectedTab == SidebarTab.SEARCH) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
         if (selectedTab == SidebarTab.SOURCE_CONTROL) {
             GitSourceControlView(
                 activeProject = activeProject,
                 onOpenFileDiff = onOpenFileDiff,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        } else if (selectedTab == SidebarTab.SEARCH) {
+            ProjectSearchPanel(
+                projectPath = activeProject?.path,
+                state = projectSearchState,
+                onOpenResult = onOpenSearchResult,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)

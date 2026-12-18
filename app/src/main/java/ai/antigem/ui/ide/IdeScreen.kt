@@ -128,6 +128,7 @@ fun IdeScreen(
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
+    var pendingGoToLine by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var showGoToLine by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
     var isCaseSensitive by remember { mutableStateOf(false) }
@@ -316,6 +317,15 @@ fun IdeScreen(
     }
 
     val activeTab = openTabs.find { it.path == activeTabPath }
+
+    // A project-search result was tapped: wait for its tab/editor to be shown, then jump to its line.
+    LaunchedEffect(activeTabPath, currentEditorView, pendingGoToLine) {
+        val target = pendingGoToLine ?: return@LaunchedEffect
+        if (activeTabPath == target.first && currentEditorView != null) {
+            currentEditorView?.goToLine(target.second)
+            pendingGoToLine = null
+        }
+    }
     val activeExt = remember(activeTab?.name) { activeTab?.name?.substringAfterLast('.', "")?.lowercase() ?: "" }
     val isImageFile = activeExt in IdeFileLauncher.VIEWER_IMAGE_EXTS
     val isSvgFile = activeExt == "svg"
@@ -409,6 +419,10 @@ fun IdeScreen(
                         coroutineScope.launch { drawerState.close() }
                     },
                     onOpenFile = { node -> openInIde(node.path, node.name, node.size) },
+                    onOpenSearchResult = { path, line ->
+                        pendingGoToLine = path to line
+                        openInIde(path, File(path).name, -1)
+                    },
                     onOpenFileDiff = { filePath, isStaged ->
                         coroutineScope.launch {
                             val projPath = activeProject?.path ?: return@launch

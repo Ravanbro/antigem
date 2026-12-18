@@ -1986,9 +1986,31 @@ func (t rgText) String() string {
 	return t.Text
 }
 
+// rgCommonArgs are ripgrep flags shared by every search: the project-wide search ignores VCS/build/dependency folders
+// even when a project has not put them in .gitignore (hidden files such as .git are skipped by ripgrep anyway).
+func rgCommonArgs(literal, ignoreCase bool) []string {
+	args := []string{
+		"--glob=!**/node_modules/**",
+		"--glob=!**/build/**",
+		"--glob=!**/.git/**",
+		"--glob=!node_modules/**",
+		"--glob=!build/**",
+		"--glob=!.git/**",
+	}
+	if literal {
+		args = append(args, "-F")
+	}
+	if ignoreCase {
+		args = append(args, "-i")
+	}
+	return args
+}
+
 // rgJSONSearch runs ripgrep with --json ("--" keeps a query that starts with '-' from being read as a flag).
-func rgJSONSearch(query, dir string) []models.SearchMatch {
-	cmd := exec.Command("rg", "--json", "-e", query, "--", dir)
+func rgJSONSearch(query, dir string, literal, ignoreCase bool) []models.SearchMatch {
+	args := append([]string{"--json"}, rgCommonArgs(literal, ignoreCase)...)
+	args = append(args, "-e", query, "--", dir)
+	cmd := exec.Command("rg", args...)
 	procgroup.HideConsole(cmd)
 	output, _ := cmd.Output()
 	matches := []models.SearchMatch{}
@@ -2016,6 +2038,8 @@ func rgJSONSearch(query, dir string) []models.SearchMatch {
 func (h *Handler) FileSearchHandler(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query().Get("q")
 	dir := r.URL.Query().Get("dir")
+	literal := r.URL.Query().Get("regex") == "0"
+	ignoreCase := r.URL.Query().Get("case") == "0"
 	if dir == "" {
 		dir = h.Cfg.ProjectsBaseDir
 	}
@@ -2023,11 +2047,13 @@ func (h *Handler) FileSearchHandler(w http.ResponseWriter, r *http.Request) {
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		// a path:line:text split breaks on Windows paths (C:\…) and file names with ':': ripgrep's JSON on desktops
 		// (the phone keeps the text form it always used)
-		writeJSON(w, http.StatusOK, rgJSONSearch(query, dir))
+		writeJSON(w, http.StatusOK, rgJSONSearch(query, dir, literal, ignoreCase))
 		return
 	}
 
-	cmd := exec.Command("rg", "-n", "--no-heading", "-e", query, "--", dir)
+	args := append([]string{"-n", "--no-heading"}, rgCommonArgs(literal, ignoreCase)...)
+	args = append(args, "-e", query, "--", dir)
+	cmd := exec.Command("rg", args...)
 	output, _ := cmd.Output()
 
 	var matches []models.SearchMatch
