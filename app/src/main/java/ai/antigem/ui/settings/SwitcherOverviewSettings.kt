@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +94,9 @@ fun SwitcherStyleAndSizeOptions(handleIcon: String) {
     val mode = rememberPageOverviewMode()
     val pillStyle by prefs.floatingSwitcherStyle.collectAsState(initial = prefs.getFloatingSwitcherStyleSync())
     val edgeHandleScale by prefs.floatingSwitcherEdgeHandleScale.collectAsState(initial = prefs.getFloatingSwitcherEdgeHandleScaleSync())
+    val handleStyle by prefs.floatingSwitcherHandleStyle.collectAsState(initial = prefs.getFloatingSwitcherHandleStyleSync())
+    val expandLayout by prefs.floatingSwitcherExpandLayout.collectAsState(initial = prefs.getFloatingSwitcherExpandLayoutSync())
+    val idleOpacity by prefs.floatingSwitcherIdleOpacity.collectAsState(initial = prefs.getFloatingSwitcherIdleOpacitySync())
     val switcherScale by prefs.floatingSwitcherScale.collectAsState(initial = prefs.getFloatingSwitcherScaleSync())
     val isRightEdge = pillStyle.equals("RIGHT_EDGE", ignoreCase = true)
 
@@ -135,6 +139,48 @@ fun SwitcherStyleAndSizeOptions(handleIcon: String) {
                     onValueChange = { s -> scope.launch { prefs.saveFloatingSwitcherEdgeHandleScale(s) } }
                 )
             }
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            Spacer(modifier = Modifier.height(14.dp))
+            SearchableSetting(
+                SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.handleStyle,
+                hint = L.settings.switcherOverviewSettings.handleStyleHint, keywords = "capsule compact slim notch half moon dual line edge bar shape skin"
+            ) {
+                ChoiceGrid(
+                    title = L.settings.switcherOverviewSettings.handleStyle,
+                    description = L.settings.switcherOverviewSettings.handleStyleHint,
+                    options = listOf(
+                        "CAPSULE" to L.settings.switcherOverviewSettings.handleStyleCapsule,
+                        "COMPACT_PILL" to L.settings.switcherOverviewSettings.handleStyleCompact,
+                        "SLIM_NOTCH" to L.settings.switcherOverviewSettings.handleStyleSlim,
+                        "HALF_MOON" to L.settings.switcherOverviewSettings.handleStyleHalfMoon,
+                        "DUAL_LINE" to L.settings.switcherOverviewSettings.handleStyleDualLine,
+                        "EDGE_BAR" to L.settings.switcherOverviewSettings.handleStyleEdgeBar
+                    ),
+                    selected = handleStyle,
+                    onSelect = { s -> scope.launch { prefs.saveFloatingSwitcherHandleStyle(s) } }
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            Spacer(modifier = Modifier.height(14.dp))
+            SearchableSetting(
+                SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.expandLayout,
+                hint = L.settings.switcherOverviewSettings.expandLayoutHint, keywords = "open expansion inline dock detached floating strip layout"
+            ) {
+                ChoiceGrid(
+                    title = L.settings.switcherOverviewSettings.expandLayout,
+                    description = L.settings.switcherOverviewSettings.expandLayoutHint,
+                    options = listOf(
+                        "INLINE" to L.settings.switcherOverviewSettings.expandLayoutInline,
+                        "DOCKED" to L.settings.switcherOverviewSettings.expandLayoutDocked,
+                        "DETACHED" to L.settings.switcherOverviewSettings.expandLayoutDetached,
+                        "UNIFIED" to L.settings.switcherOverviewSettings.expandLayoutUnified
+                    ),
+                    selected = expandLayout,
+                    onSelect = { s -> scope.launch { prefs.saveFloatingSwitcherExpandLayout(s) } }
+                )
+            }
         }
         Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
@@ -146,6 +192,21 @@ fun SwitcherStyleAndSizeOptions(handleIcon: String) {
                 icon = floatingSwitcherHandleIcon(handleIcon),
                 value = switcherScale,
                 onValueChange = { s -> scope.launch { prefs.saveFloatingSwitcherScale(s) } }
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(14.dp))
+        SearchableSetting(
+            SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.idleOpacity,
+            hint = L.settings.switcherOverviewSettings.idleOpacityHint, keywords = "transparent transparency alpha opacity hidden idle"
+        ) {
+            IdleOpacitySlider(
+                title = L.settings.switcherOverviewSettings.idleOpacity,
+                description = L.settings.switcherOverviewSettings.idleOpacityHint,
+                icon = floatingSwitcherHandleIcon(handleIcon),
+                value = idleOpacity,
+                onValueChange = { v -> scope.launch { prefs.saveFloatingSwitcherIdleOpacity(v) } }
             )
         }
     }
@@ -408,6 +469,68 @@ private fun ChoiceRow(
     }
 }
 
+/** A title, description and selectable chips in 2 columns (used for handle shapes and expansion layouts). */
+@Composable
+private fun ChoiceGrid(
+    title: String,
+    description: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = description,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        options.chunked(2).forEach { rowOptions ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowOptions.forEach { (id, label) ->
+                    val isSelected = id == selected
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { if (!isSelected) onSelect(id) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) ClaudeTerracotta.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                repeat(2 - rowOptions.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SettingSwitchRow(
     title: String,
@@ -614,6 +737,85 @@ private fun EdgeHandleSizeSlider(
                 onValueChange = { dragValue = (it * 20).roundToInt() / 20f },
                 valueRange = MIN_EDGE_HANDLE_SCALE..MAX_EDGE_HANDLE_SCALE,
                 steps = 25,
+                colors = SliderDefaults.colors(
+                    thumbColor = ClaudeTerracotta,
+                    activeTrackColor = ClaudeTerracotta
+                ),
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/**
+ * Idle opacity slider (10%–100% in 5% steps): transparency of the closed pill/handle, with a live preview. The open
+ * panel stays fully opaque.
+ */
+@Composable
+private fun IdleOpacitySlider(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    value: Float,
+    onValueChange: (Float) -> Unit
+) {
+    var dragValue by remember(value) { mutableFloatStateOf(value.coerceIn(0.1f, 1f)) }
+    LaunchedEffect(dragValue) {
+        if (dragValue != value) {
+            delay(300)
+            onValueChange(dragValue)
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "${(dragValue * 100).roundToInt()}%",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = ClaudeTerracotta
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = description,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.size(44.dp).graphicsLayer { alpha = dragValue }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = ClaudeTerracotta,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Slider(
+                value = dragValue,
+                onValueChange = { raw ->
+                    val snapped = (raw * 20).roundToInt() / 20f
+                    dragValue = snapped.coerceIn(0.1f, 1f)
+                },
+                valueRange = 0.1f..1f,
+                steps = 17,
                 colors = SliderDefaults.colors(
                     thumbColor = ClaudeTerracotta,
                     activeTrackColor = ClaudeTerracotta

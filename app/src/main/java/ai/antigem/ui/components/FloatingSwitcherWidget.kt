@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -78,6 +79,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import ai.antigem.i18n.L
+
+/** Shapes of the right-edge handle (issue #335). */
+private data class EdgeHandleSkin(
+    val widthDp: Float,
+    val heightDp: Float,
+    val radiusDp: Float,
+    val barWidthDp: Float = 0f,
+    val barHeightDp: Float = 22f,
+    val barStartDp: Float = 2f,
+    val dualLine: Boolean = false,
+    val showChevron: Boolean = true,
+    val barOnly: Boolean = false
+)
+
+private fun edgeHandleSkin(id: String): EdgeHandleSkin = when (id.uppercase()) {
+    "COMPACT_PILL" -> EdgeHandleSkin(24f, 48f, 16f, showChevron = true)
+    "SLIM_NOTCH" -> EdgeHandleSkin(16f, 52f, 12f, barWidthDp = 3f, barHeightDp = 22f, showChevron = false)
+    "HALF_MOON" -> EdgeHandleSkin(22f, 42f, 42f, showChevron = true)
+    "DUAL_LINE" -> EdgeHandleSkin(18f, 58f, 12f, barWidthDp = 2.5f, barHeightDp = 22f, barStartDp = 6f, dualLine = true, showChevron = false)
+    "EDGE_BAR" -> EdgeHandleSkin(18f, 64f, 0f, barWidthDp = 4.5f, barHeightDp = 52f, showChevron = false, barOnly = true)
+    else -> EdgeHandleSkin(26f, 58f, 15f, barWidthDp = 3f, barHeightDp = 24f, barStartDp = 5f, showChevron = true)
+}
 
 /** Expanded panel: holding an icon / the collapse arrow this long flips VERTICAL <-> HORIZONTAL. */
 private const val ORIENTATION_HOLD_MS = 500L
@@ -129,6 +152,9 @@ fun FloatingSwitcherWidget(
     onPositionLockedChange: ((Boolean) -> Unit)? = null, // null: no lock button in the open panel
     edgeHandleStyle: Boolean = false, // true: slim vertical tab flush against the right screen edge (Mode 2b)
     edgeHandleScale: Float = 1f, // size multiplier for the right-edge tab & arrow (0.7..2.0, default 1.0)
+    handleStyle: String = "CAPSULE", // right-edge handle skin (CAPSULE, COMPACT_PILL, SLIM_NOTCH, HALF_MOON, DUAL_LINE, EDGE_BAR)
+    expandLayout: String = "INLINE", // right-edge open layout (INLINE, DOCKED, DETACHED, UNIFIED)
+    idleOpacity: Float = 1f, // opacity of the collapsed pill/handle (0.1..1.0); the open panel stays opaque
     showLockButtonInPanel: Boolean = true, // true: show the lock button inside the expanded panel
     longPressLockEnabled: Boolean = false, // true: long-pressing the collapsed pill/handle locks or unlocks it
     longPressLockMs: Int = 1200, // hold duration (ms) for long-press lock/unlock
@@ -492,6 +518,8 @@ fun FloatingSwitcherWidget(
 
         Box(
             modifier = Modifier
+                // Idle opacity: only the collapsed pill/handle fades; the open panel stays fully visible (issue #335)
+                .graphicsLayer { alpha = if (isExpanded) 1f else idleOpacity.coerceIn(0.1f, 1f) }
                 // Position using the size measured in THIS frame, so expand/collapse never jumps for a frame.
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
@@ -621,10 +649,17 @@ fun FloatingSwitcherWidget(
             // The pill's and panel's dp follow the chosen size (see density above)
             CompositionLocalProvider(LocalDensity provides density) {
                 if (edgeHandleStyle) {
-                    // Mode 2(b): slim vertical tab tucked flush to the right screen edge.
+                    // Right-edge handle: 6 skins, 4 open layouts, and an idle opacity that only fades the closed handle.
+                    val skin = edgeHandleSkin(handleStyle)
                     val hs = edgeHandleScale.coerceIn(0.7f, 2f)
-                    val edgeShape = RoundedCornerShape(topStart = 12.dp * hs, bottomStart = 12.dp * hs, topEnd = 0.dp, bottomEnd = 0.dp)
                     val edgeHandle: @Composable (Boolean, MutableInteractionSource, Modifier) -> Unit = { expanded, rippleSource, touchModifier ->
+                        val s = if (skin.barOnly && expanded) edgeHandleSkin("CAPSULE") else skin
+                        val edgeShape = RoundedCornerShape(
+                            topStart = s.radiusDp.dp * hs,
+                            bottomStart = s.radiusDp.dp * hs,
+                            topEnd = 0.dp,
+                            bottomEnd = 0.dp
+                        )
                         // Touch box wraps the entire visual tab plus small left/top/bottom hit padding (end stays 0dp
                         // so the visual tab stays flush on the screen edge), making any tap on or along it responsive.
                         Box(
@@ -634,59 +669,95 @@ fun FloatingSwitcherWidget(
                                 .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                             contentAlignment = Alignment.CenterEnd
                         ) {
-                            Surface(
-                                shape = edgeShape,
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    if (positionLocked) ClaudeTerracotta.copy(alpha = 0.65f)
-                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-                                ),
-                                shadowElevation = 6.dp,
-                                modifier = Modifier
-                                    .a11yMinTouchTarget(talkBackOn, a11yTarget)
-                                    .width(24.dp * hs)
-                                    .height(48.dp * hs)
-                            ) {
+                            val visualModifier = Modifier
+                                .a11yMinTouchTarget(talkBackOn, a11yTarget)
+                                .width(s.widthDp.dp * hs)
+                                .height(s.heightDp.dp * hs)
+                            if (s.barOnly && !expanded) {
+                                // Minimal Android-style edge bar: no card, just a rounded accent bar at the edge.
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(edgeShape)
-                                        .indication(rippleSource, ripple())
+                                    modifier = visualModifier
+                                        .clip(CircleShape)
+                                        .indication(rippleSource, ripple()),
+                                    contentAlignment = Alignment.CenterEnd
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.CenterStart)
-                                            .padding(start = 2.dp * hs)
-                                            .width(3.dp * hs)
-                                            .height(18.dp * hs)
+                                            .padding(end = 3.dp * hs)
+                                            .width(s.barWidthDp.dp * hs)
+                                            .height(s.barHeightDp.dp * hs)
                                             .clip(CircleShape)
-                                            .background(if (positionLocked) ClaudeTerracotta else ClaudeTerracotta.copy(alpha = 0.75f))
+                                            .background(if (positionLocked) ClaudeTerracotta else ClaudeTerracotta.copy(alpha = 0.9f))
                                     )
-                                    Column(
+                                }
+                            } else {
+                                Surface(
+                                    shape = edgeShape,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.2.dp,
+                                        if (positionLocked) ClaudeTerracotta.copy(alpha = 0.65f)
+                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                                    ),
+                                    shadowElevation = 6.dp,
+                                    modifier = visualModifier
+                                ) {
+                                    Box(
                                         modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .padding(start = 3.dp * hs),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp * hs)
+                                            .fillMaxSize()
+                                            .clip(edgeShape)
+                                            .indication(rippleSource, ripple())
                                     ) {
-                                        Icon(
-                                            imageVector = if (expanded) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
-                                            contentDescription = when {
-                                                expanded -> L.components.floatingSwitcherWidget.collapseSwitcher
-                                                tapOpensOverview -> L.components.floatingSwitcherWidget.openPageOverview
-                                                else -> L.components.floatingSwitcherWidget.expandSwitcher
-                                            },
-                                            tint = ClaudeTerracotta,
-                                            modifier = Modifier.size(14.dp * hs)
-                                        )
-                                        if (positionLocked) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Lock,
-                                                contentDescription = null,
-                                                tint = ClaudeTerracotta,
-                                                modifier = Modifier.size(10.dp * hs)
+                                        val barColor = if (positionLocked) ClaudeTerracotta else ClaudeTerracotta.copy(alpha = 0.75f)
+                                        if (s.barWidthDp > 0f && (!expanded || s.showChevron)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterStart)
+                                                    .padding(start = s.barStartDp.dp * hs)
+                                                    .width(s.barWidthDp.dp * hs)
+                                                    .height(s.barHeightDp.dp * hs)
+                                                    .clip(CircleShape)
+                                                    .background(barColor)
                                             )
+                                            if (s.dualLine) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.CenterStart)
+                                                        .padding(start = (s.barStartDp + 5f).dp * hs)
+                                                        .width(s.barWidthDp.dp * hs)
+                                                        .height(s.barHeightDp.dp * hs)
+                                                        .clip(CircleShape)
+                                                        .background(barColor.copy(alpha = 0.45f))
+                                                )
+                                            }
+                                        }
+                                        if (s.showChevron || expanded) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .align(Alignment.Center)
+                                                    .padding(start = 3.dp * hs),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(2.dp * hs)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (expanded) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+                                                    contentDescription = when {
+                                                        expanded -> L.components.floatingSwitcherWidget.collapseSwitcher
+                                                        tapOpensOverview -> L.components.floatingSwitcherWidget.openPageOverview
+                                                        else -> L.components.floatingSwitcherWidget.expandSwitcher
+                                                    },
+                                                    tint = ClaudeTerracotta,
+                                                    modifier = Modifier.size(14.dp * hs)
+                                                )
+                                                if (positionLocked) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Lock,
+                                                        contentDescription = null,
+                                                        tint = ClaudeTerracotta,
+                                                        modifier = Modifier.size(10.dp * hs)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -710,67 +781,106 @@ fun FloatingSwitcherWidget(
                             }
                         )
                     } else CompositionLocalProvider(LocalViewConfiguration provides orientationHoldViewConfiguration) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(0.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
-                                shadowElevation = 8.dp
-                            ) {
-                                if (isVertical) {
-                                    Column(
-                                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        switcherItems()
-                                        if (showPanelLockButton) {
-                                            HorizontalDivider(
-                                                modifier = Modifier
-                                                    .width(22.dp)
-                                                    .padding(vertical = 2.dp),
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                                            )
-                                            lockButton()
-                                        }
+                        val panelItems: @Composable (Boolean, Boolean) -> Unit = { vertical, includeCollapse ->
+                            if (vertical) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    switcherItems()
+                                    if (showPanelLockButton) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.width(22.dp).padding(vertical = 2.dp),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        )
+                                        lockButton()
                                     }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        switcherItems()
-                                        if (showPanelLockButton) {
-                                            VerticalDivider(
-                                                modifier = Modifier
-                                                    .height(22.dp)
-                                                    .padding(horizontal = 2.dp),
-                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                                            )
-                                            lockButton()
-                                        }
+                                    if (includeCollapse) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.width(22.dp).padding(vertical = 2.dp),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        )
+                                        collapseButton()
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    switcherItems()
+                                    if (showPanelLockButton) {
+                                        VerticalDivider(
+                                            modifier = Modifier.height(22.dp).padding(horizontal = 2.dp),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        )
+                                        lockButton()
+                                    }
+                                    if (includeCollapse) {
+                                        VerticalDivider(
+                                            modifier = Modifier.height(22.dp).padding(horizontal = 2.dp),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        )
+                                        collapseButton()
                                     }
                                 }
                             }
-                            edgeHandle(
-                                true,
-                                expandedHandleInteractionSource,
-                                Modifier.combinedClickable(
-                                    interactionSource = expandedHandleInteractionSource,
-                                    indication = null,
-                                    onClickLabel = L.components.floatingSwitcherWidget.collapseSwitcher,
-                                    onLongClickLabel = L.components.floatingSwitcherWidget.toggleSwitcherOrientation,
-                                    onLongClick = toggleOrientation,
-                                    onClick = {
-                                        lastInteractionTimestamp = System.currentTimeMillis()
-                                        collapse()
-                                    }
+                        }
+                        val panelColor = MaterialTheme.colorScheme.surface
+                        val panelBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))
+                        when (expandLayout.uppercase()) {
+                            "DOCKED" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = panelColor,
+                                    border = panelBorder,
+                                    shadowElevation = 8.dp
+                                ) { panelItems(isVertical, false) }
+                                Spacer(modifier = Modifier.width(5.dp))
+                                edgeHandle(
+                                    true,
+                                    expandedHandleInteractionSource,
+                                    Modifier.combinedClickable(
+                                        interactionSource = expandedHandleInteractionSource,
+                                        indication = null,
+                                        onClickLabel = L.components.floatingSwitcherWidget.collapseSwitcher,
+                                        onLongClickLabel = L.components.floatingSwitcherWidget.toggleSwitcherOrientation,
+                                        onLongClick = toggleOrientation,
+                                        onClick = {
+                                            lastInteractionTimestamp = System.currentTimeMillis()
+                                            collapse()
+                                        }
+                                    )
                                 )
-                            )
+                            }
+                            "DETACHED" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(28.dp),
+                                    color = panelColor,
+                                    border = panelBorder,
+                                    shadowElevation = 10.dp
+                                ) { panelItems(isVertical, true) }
+                                Spacer(modifier = Modifier.width(14.dp))
+                            }
+                            "UNIFIED" -> Surface(
+                                shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp),
+                                color = panelColor,
+                                border = panelBorder,
+                                shadowElevation = 8.dp
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    panelItems(isVertical, false)
+                                    collapseButton()
+                                }
+                            }
+                            else -> Surface( // INLINE: edge expansion flush to the right edge
+                                shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp),
+                                color = panelColor,
+                                border = panelBorder,
+                                shadowElevation = 8.dp
+                            ) { panelItems(isVertical, true) }
                         }
                     }
                 } else {

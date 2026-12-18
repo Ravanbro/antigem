@@ -332,6 +332,12 @@ class MainActivity : ComponentActivity() {
             val switcherEdgeHandle = switcherStyle.equals("RIGHT_EDGE", ignoreCase = true)
             val switcherEdgeHandleScale by switcherPrefs.floatingSwitcherEdgeHandleScale
                 .collectAsState(initial = switcherPrefs.getFloatingSwitcherEdgeHandleScaleSync())
+            val switcherHandleStyle by switcherPrefs.floatingSwitcherHandleStyle
+                .collectAsState(initial = switcherPrefs.getFloatingSwitcherHandleStyleSync())
+            val switcherExpandLayout by switcherPrefs.floatingSwitcherExpandLayout
+                .collectAsState(initial = switcherPrefs.getFloatingSwitcherExpandLayoutSync())
+            val switcherIdleOpacity by switcherPrefs.floatingSwitcherIdleOpacity
+                .collectAsState(initial = switcherPrefs.getFloatingSwitcherIdleOpacitySync())
             val switcherShowLockButton by switcherPrefs.floatingSwitcherShowLockButton
                 .collectAsState(initial = switcherPrefs.getFloatingSwitcherShowLockButtonSync())
             val switcherLongPressLock by switcherPrefs.floatingSwitcherLongPressLock
@@ -1076,6 +1082,9 @@ class MainActivity : ComponentActivity() {
                                     },
                                     edgeHandleStyle = switcherEdgeHandle,
                                     edgeHandleScale = switcherEdgeHandleScale,
+                                    handleStyle = switcherHandleStyle,
+                                    expandLayout = switcherExpandLayout,
+                                    idleOpacity = switcherIdleOpacity,
                                     showLockButtonInPanel = switcherShowLockButton,
                                     longPressLockEnabled = switcherLongPressLock,
                                     longPressLockMs = switcherLongPressLockMs,
@@ -1138,6 +1147,7 @@ class MainActivity : ComponentActivity() {
                                         savedPosYRatio = overviewPillPosY,
                                         handleIconOverride = ai.antigem.ui.components.PageOverviewPillIcon,
                                         scale = overviewPillScale,
+                                        idleOpacity = switcherIdleOpacity,
                                         tapOpensOverview = true,
                                         onOpenOverview = togglePageOverview,
                                         positionLocked = switcherLocked,

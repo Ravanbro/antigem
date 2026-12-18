@@ -95,6 +95,7 @@ class AuthPreferences(private val context: Context) {
         val TERMINAL_SESSION_PILL_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_session_pill_enabled")
         val TERMINAL_DRAWER_SWIPE_AREA = stringPreferencesKey("terminal_drawer_swipe_area")
         val TERMINAL_DRAWER_SWIPE_HINT = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_drawer_swipe_hint")
+        val TERMINAL_DRAWER_BUTTONS = stringPreferencesKey("terminal_drawer_buttons")
         val TERMINAL_EXTRA_KEYS = stringPreferencesKey("terminal_extra_keys")
         val TERMINAL_SESSION_SHORTCUTS = stringPreferencesKey("terminal_session_shortcuts")
         val TERMINAL_CHAR_BASED_INPUT = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_char_based_input")
@@ -116,6 +117,9 @@ class AuthPreferences(private val context: Context) {
         val FLOATING_SWITCHER_LOCKED = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_locked")
         val FLOATING_SWITCHER_STYLE = stringPreferencesKey("floating_switcher_style") // "PILL" (default) or "RIGHT_EDGE"
         val FLOATING_SWITCHER_EDGE_HANDLE_SCALE = androidx.datastore.preferences.core.floatPreferencesKey("floating_switcher_edge_handle_scale")
+        val FLOATING_SWITCHER_HANDLE_STYLE = stringPreferencesKey("floating_switcher_handle_style")
+        val FLOATING_SWITCHER_EXPAND_LAYOUT = stringPreferencesKey("floating_switcher_expand_layout")
+        val FLOATING_SWITCHER_IDLE_OPACITY = androidx.datastore.preferences.core.floatPreferencesKey("floating_switcher_idle_opacity")
         val FLOATING_SWITCHER_SHOW_LOCK_BUTTON = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_show_lock_button")
         val FLOATING_SWITCHER_LONG_PRESS_LOCK = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_long_press_lock")
         val FLOATING_SWITCHER_LONG_PRESS_LOCK_MS = androidx.datastore.preferences.core.intPreferencesKey("floating_switcher_long_press_lock_ms")
@@ -391,6 +395,8 @@ class AuthPreferences(private val context: Context) {
             CHROOT_USERNAME, CLAUDE_BINARY_PATH, ENVIRONMENT_TYPE, FLOATING_SWITCHER_HANDLE_ICON, FLOATING_SWITCHER_ITEMS,
             FLOATING_SWITCHER_ORIENTATION, PAGE_OVERVIEW_LAYOUT, PAGE_OVERVIEW_MODE, SECURITY_TOKEN, TERMINAL_CURSOR_STYLE,
             TERMINAL_DRAWER_SWIPE_AREA, TERMINAL_EXTRA_KEYS, TERMINAL_SESSION_SHORTCUTS, TERMINAL_THEME,
+            TERMINAL_DRAWER_BUTTONS,
+            FLOATING_SWITCHER_HANDLE_STYLE, FLOATING_SWITCHER_EXPAND_LAYOUT,
         )
         private val MIRRORED_BOOLEANS = listOf(
             AUTO_SHOW_FLOATING_BUBBLE_ON_MINIMIZE, GROUP_AGENT_STEPS, IS_FLOATING_BUBBLE_ENABLED, IS_FLOATING_DIAGNOSTICS_ENABLED,
@@ -402,7 +408,7 @@ class AuthPreferences(private val context: Context) {
         private val MIRRORED_INTS = listOf(FLOATING_SWITCHER_AUTO_COLLAPSE_SEC, GROUP_STEPS_MIN, TERMINAL_BUFFER_SIZE, TERMINAL_FONT_SIZE)
         private val MIRRORED_FLOATS = listOf(
             APP_FONT_SCALE, FLOATING_SWITCHER_POS_X, FLOATING_SWITCHER_POS_Y, FLOATING_SWITCHER_SCALE,
-            OVERVIEW_PILL_POS_X, OVERVIEW_PILL_POS_Y, OVERVIEW_PILL_SCALE,
+            OVERVIEW_PILL_POS_X, OVERVIEW_PILL_POS_Y, OVERVIEW_PILL_SCALE, FLOATING_SWITCHER_IDLE_OPACITY,
         )
 
         /**
@@ -623,6 +629,17 @@ class AuthPreferences(private val context: Context) {
     suspend fun saveTerminalDrawerSwipeHint(show: Boolean) {
         syncPrefs.edit().putBoolean("terminal_drawer_swipe_hint", show).apply()
         context.dataStore.edit { it[TERMINAL_DRAWER_SWIPE_HINT] = show }
+    }
+
+    /** Order and visibility of the terminal sessions drawer bottom buttons (default: keyboard, new, close all). */
+    val terminalDrawerButtons: Flow<String> = context.dataStore.data
+        .map { it[TERMINAL_DRAWER_BUTTONS] ?: "" }
+
+    fun getTerminalDrawerButtonsSync(): String = syncPrefs.getString("terminal_drawer_buttons", "") ?: ""
+
+    suspend fun saveTerminalDrawerButtons(value: String) {
+        syncPrefs.edit().putString("terminal_drawer_buttons", value).apply()
+        context.dataStore.edit { it[TERMINAL_DRAWER_BUTTONS] = value }
     }
 
     /**
@@ -1272,6 +1289,43 @@ class AuthPreferences(private val context: Context) {
         val clamped = scale.coerceIn(0.7f, 2f)
         syncPrefs.edit().putFloat("floating_switcher_edge_handle_scale", clamped).apply()
         context.dataStore.edit { it[FLOATING_SWITCHER_EDGE_HANDLE_SCALE] = clamped }
+    }
+
+    /** Shape of the right-edge handle: CAPSULE (default), COMPACT_PILL, SLIM_NOTCH, HALF_MOON, DUAL_LINE or EDGE_BAR. */
+    val floatingSwitcherHandleStyle: Flow<String> = context.dataStore.data
+        .map { it[FLOATING_SWITCHER_HANDLE_STYLE] ?: "CAPSULE" }
+
+    fun getFloatingSwitcherHandleStyleSync(): String =
+        syncPrefs.getString("floating_switcher_handle_style", "CAPSULE") ?: "CAPSULE"
+
+    suspend fun saveFloatingSwitcherHandleStyle(style: String) {
+        syncPrefs.edit().putString("floating_switcher_handle_style", style).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_HANDLE_STYLE] = style }
+    }
+
+    /** Open layout of the right-edge handle: INLINE (default), DOCKED, DETACHED or UNIFIED. */
+    val floatingSwitcherExpandLayout: Flow<String> = context.dataStore.data
+        .map { it[FLOATING_SWITCHER_EXPAND_LAYOUT] ?: "INLINE" }
+
+    fun getFloatingSwitcherExpandLayoutSync(): String =
+        syncPrefs.getString("floating_switcher_expand_layout", "INLINE") ?: "INLINE"
+
+    suspend fun saveFloatingSwitcherExpandLayout(layout: String) {
+        syncPrefs.edit().putString("floating_switcher_expand_layout", layout).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_EXPAND_LAYOUT] = layout }
+    }
+
+    /** Opacity of the closed pill/handle (0.1..1.0, default 1.0); the expanded panel is always fully opaque. */
+    val floatingSwitcherIdleOpacity: Flow<Float> = context.dataStore.data
+        .map { (it[FLOATING_SWITCHER_IDLE_OPACITY] ?: 1f).coerceIn(0.1f, 1f) }
+
+    fun getFloatingSwitcherIdleOpacitySync(): Float =
+        syncPrefs.getFloat("floating_switcher_idle_opacity", 1f).coerceIn(0.1f, 1f)
+
+    suspend fun saveFloatingSwitcherIdleOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0.1f, 1f)
+        syncPrefs.edit().putFloat("floating_switcher_idle_opacity", clamped).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_IDLE_OPACITY] = clamped }
     }
 
     /** On (default): show the lock button inside the expanded switcher panel. */

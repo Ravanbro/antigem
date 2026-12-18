@@ -5404,6 +5404,11 @@ private fun TerminalSubScreen(
         .collectAsState(initial = terminalPrefs.getTerminalDrawerSwipeHintSync())
     val charBasedInput by terminalPrefs.terminalCharBasedInput
         .collectAsState(initial = terminalPrefs.getTerminalCharBasedInputSync())
+    val drawerButtonsRaw by terminalPrefs.terminalDrawerButtons
+        .collectAsState(initial = terminalPrefs.getTerminalDrawerButtonsSync())
+    val drawerButtons = remember(drawerButtonsRaw) {
+        ai.antigem.ui.components.TerminalDrawerButtons.parse(drawerButtonsRaw)
+    }
 
 
     Column(
@@ -6044,6 +6049,106 @@ private fun TerminalSubScreen(
                             checkedTrackColor = ClaudeTerracotta
                         )
                     )
+                }
+
+                // Terminal drawer buttons: show/hide and reorder the bottom row (issue #350)
+                Column(
+                    modifier = Modifier
+                        .searchableSetting(
+                            SettingsSection.TERMINAL, L.settings.dialog.terminalDrawerButtons,
+                            hint = L.settings.dialog.terminalDrawerButtonsHint,
+                            keywords = "drawer settings gear keyboard new session close all order hide remove"
+                        )
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(L.settings.dialog.terminalDrawerButtons, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = L.settings.dialog.terminalDrawerButtonsHint,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                    val allDrawerButtons = ai.antigem.ui.components.TerminalDrawerButtons.ALL
+                    val displayedButtons = drawerButtons + allDrawerButtons.filterNot { drawerButtons.contains(it) }
+                    displayedButtons.forEach { buttonId ->
+                        val isEnabled = drawerButtons.contains(buttonId)
+                        val label = when (buttonId) {
+                            ai.antigem.ui.components.TerminalDrawerButtons.SETTINGS -> L.settings.dialog.terminalDrawerButtonSettings
+                            ai.antigem.ui.components.TerminalDrawerButtons.KEYBOARD -> L.settings.dialog.terminalDrawerButtonKeyboard
+                            ai.antigem.ui.components.TerminalDrawerButtons.NEW_SESSION -> L.settings.dialog.terminalDrawerButtonNewSession
+                            else -> L.settings.dialog.terminalDrawerButtonCloseAll
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                val onToggle: (Boolean) -> Unit = { checked ->
+                                    val updated = if (checked) drawerButtons + buttonId else drawerButtons.filter { it != buttonId }
+                                    coroutineScope.launch { terminalPrefs.saveTerminalDrawerButtons(ai.antigem.ui.components.TerminalDrawerButtons.serialize(updated)) }
+                                }
+                                Row(
+                                    Modifier.toggleRowSemantics(isEnabled, onToggle, role = Role.Checkbox),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = isEnabled,
+                                        onCheckedChange = onToggle,
+                                        colors = CheckboxDefaults.colors(checkedColor = ClaudeTerracotta),
+                                        modifier = Modifier.size(24.dp).mergedIntoRow()
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = label,
+                                        fontSize = 12.sp,
+                                        color = if (isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                                    )
+                                }
+                                if (isEnabled) {
+                                    val index = drawerButtons.indexOf(buttonId)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        IconButton(
+                                            onClick = {
+                                                if (index > 0) {
+                                                    val copy = drawerButtons.toMutableList()
+                                                    val temp = copy[index]
+                                                    copy[index] = copy[index - 1]
+                                                    copy[index - 1] = temp
+                                                    coroutineScope.launch { terminalPrefs.saveTerminalDrawerButtons(ai.antigem.ui.components.TerminalDrawerButtons.serialize(copy)) }
+                                                }
+                                            },
+                                            enabled = index > 0,
+                                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(26.dp)
+                                        ) {
+                                            Icon(Icons.Outlined.ExpandLess, contentDescription = L.settings.dialog.moveUp, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (index < drawerButtons.size - 1) {
+                                                    val copy = drawerButtons.toMutableList()
+                                                    val temp = copy[index]
+                                                    copy[index] = copy[index + 1]
+                                                    copy[index + 1] = temp
+                                                    coroutineScope.launch { terminalPrefs.saveTerminalDrawerButtons(ai.antigem.ui.components.TerminalDrawerButtons.serialize(copy)) }
+                                                }
+                                            },
+                                            enabled = index < drawerButtons.size - 1,
+                                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(26.dp)
+                                        ) {
+                                            Icon(Icons.Outlined.ExpandMore, contentDescription = L.settings.dialog.moveDown, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

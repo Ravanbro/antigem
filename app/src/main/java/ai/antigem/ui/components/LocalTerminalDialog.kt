@@ -328,6 +328,9 @@ fun LocalTerminalContent(
         .collectAsState(initial = authPreferences.getTerminalDrawerSwipeAreaSync())
     val drawerSwipeHint by authPreferences.terminalDrawerSwipeHint
         .collectAsState(initial = authPreferences.getTerminalDrawerSwipeHintSync())
+    val drawerButtonsRaw by authPreferences.terminalDrawerButtons
+        .collectAsState(initial = authPreferences.getTerminalDrawerButtonsSync())
+    val drawerButtons = remember(drawerButtonsRaw) { TerminalDrawerButtons.parse(drawerButtonsRaw) }
     // Settings → Terminal → Extra keys (Termux's format; empty = the default two rows)
     val extraKeysJson by authPreferences.terminalExtraKeys
         .collectAsState(initial = authPreferences.getTerminalExtraKeysSync())
@@ -1188,7 +1191,8 @@ fun LocalTerminalContent(
                 onRenameSession = { sess, name -> LocalTerminalManager.renameSession(sess.id, name) },
                 onCloseSession = { sessionToClose = it },
                 onCloseAllSessions = { LocalTerminalManager.closeAll() },
-                onOpenSettings = onOpenSettings
+                onOpenSettings = onOpenSettings,
+                drawerButtons = drawerButtons
             )
         }
 

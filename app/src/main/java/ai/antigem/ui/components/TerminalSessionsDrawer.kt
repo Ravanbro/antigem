@@ -103,6 +103,27 @@ import ai.antigem.i18n.L
 /** Same width as Termux's drawer. */
 private val DRAWER_WIDTH = 240.dp
 
+/** The four buttons at the bottom of the terminal sessions drawer: show/hide and reorder (issue #350). */
+object TerminalDrawerButtons {
+    const val SETTINGS = "settings"
+    const val KEYBOARD = "keyboard"
+    const val NEW_SESSION = "new"
+    const val CLOSE_ALL = "closeAll"
+    val ALL = listOf(SETTINGS, KEYBOARD, NEW_SESSION, CLOSE_ALL)
+
+    /** Default hides Settings so the in-app and standalone terminals look the same (3 buttons); users can enable it. */
+    val DEFAULT = listOf(KEYBOARD, NEW_SESSION, CLOSE_ALL)
+
+    fun parse(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return DEFAULT
+        val ids = raw.split(',').map { it.trim() }.filter { it in ALL }.distinct()
+        return ids
+    }
+
+    fun serialize(buttons: List<String>): String =
+        buttons.map { it.trim() }.filter { it in ALL }.distinct().joinToString(",")
+}
+
 /**
  * Open/closed state of the terminal's sessions drawer (Termux's left drawer). [fraction]: 0 = closed, 1 = open; it
  * follows the finger while dragged. The px sizes are fixed when it is remembered (see [rememberTerminalDrawerState]).
@@ -296,7 +317,9 @@ fun TerminalSessionsDrawer(
     /** The stop icon, after the user confirms: closes every session and stops their processes. */
     onCloseAllSessions: () -> Unit,
     /** The gear; null = no gear (no settings screen where this terminal runs). */
-    onOpenSettings: (() -> Unit)?
+    onOpenSettings: (() -> Unit)?,
+    /** Which bottom buttons to show, in order (Settings → Terminal → Terminal drawer buttons). */
+    drawerButtons: List<String> = TerminalDrawerButtons.DEFAULT
 ) {
     var renaming by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmCloseAll by remember { mutableStateOf(false) }
@@ -349,52 +372,58 @@ fun TerminalSessionsDrawer(
                         }
                     }
 
-                    HorizontalDivider(thickness = 0.5.dp, color = AppColors.editorText.copy(alpha = 0.15f))
-                    // settings (only where the terminal has a settings screen), keyboard, new session, close all
-                    Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                        if (onOpenSettings != null) {
-                            DrawerButton(
-                                icon = Icons.Outlined.Settings,
-                                contentDescription = L.components.terminalSessionsDrawer.terminalSettings,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    state.snapClosed()
-                                    onOpenSettings()
+                    val shownButtons = drawerButtons.filter { it != TerminalDrawerButtons.SETTINGS || onOpenSettings != null }
+                    if (shownButtons.isNotEmpty()) {
+                        HorizontalDivider(thickness = 0.5.dp, color = AppColors.editorText.copy(alpha = 0.15f))
+                        // settings (only where the terminal has a settings screen and the button is enabled), keyboard,
+                        // new session, close all — in the order chosen in Settings → Terminal
+                        Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                            shownButtons.forEach { buttonId ->
+                                when (buttonId) {
+                                    TerminalDrawerButtons.SETTINGS -> DrawerButton(
+                                        icon = Icons.Outlined.Settings,
+                                        contentDescription = L.components.terminalSessionsDrawer.terminalSettings,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            state.snapClosed()
+                                            onOpenSettings?.invoke()
+                                        }
+                                    )
+                                    TerminalDrawerButtons.KEYBOARD -> DrawerButton(
+                                        icon = Icons.Outlined.Keyboard,
+                                        contentDescription = L.components.terminalSessionsDrawer.keyboard,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            state.close()
+                                            onToggleKeyboard()
+                                        }
+                                    )
+                                    TerminalDrawerButtons.NEW_SESSION -> DrawerButton(
+                                        icon = Icons.Outlined.Add,
+                                        contentDescription = L.components.terminalSessionsDrawer.newSession,
+                                        modifier = Modifier.weight(1f),
+                                        enabled = canCreateSession,
+                                        onClick = {
+                                            onNewSession()
+                                            state.close()
+                                        },
+                                        onLongClickLabel = L.components.terminalSessionsDrawer.newBashSession,
+                                        onLongClick = {
+                                            onNewBashSession()
+                                            state.close()
+                                        }
+                                    )
+                                    TerminalDrawerButtons.CLOSE_ALL -> DrawerButton(
+                                        icon = Icons.Outlined.StopCircle,
+                                        contentDescription = L.components.terminalSessionsDrawer.closeAllSessions,
+                                        modifier = Modifier.weight(1f),
+                                        enabled = sessions.isNotEmpty(),
+                                        tint = AppColors.danger,
+                                        onClick = { confirmCloseAll = true }
+                                    )
                                 }
-                            )
+                            }
                         }
-                        DrawerButton(
-                            icon = Icons.Outlined.Keyboard,
-                            contentDescription = L.components.terminalSessionsDrawer.keyboard,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                state.close()
-                                onToggleKeyboard()
-                            }
-                        )
-                        DrawerButton(
-                            icon = Icons.Outlined.Add,
-                            contentDescription = L.components.terminalSessionsDrawer.newSession,
-                            modifier = Modifier.weight(1f),
-                            enabled = canCreateSession,
-                            onClick = {
-                                onNewSession()
-                                state.close()
-                            },
-                            onLongClickLabel = L.components.terminalSessionsDrawer.newBashSession,
-                            onLongClick = {
-                                onNewBashSession()
-                                state.close()
-                            }
-                        )
-                        DrawerButton(
-                            icon = Icons.Outlined.StopCircle,
-                            contentDescription = L.components.terminalSessionsDrawer.closeAllSessions,
-                            modifier = Modifier.weight(1f),
-                            enabled = sessions.isNotEmpty(),
-                            tint = AppColors.danger,
-                            onClick = { confirmCloseAll = true }
-                        )
                     }
                 }
             }
