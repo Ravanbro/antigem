@@ -60,7 +60,8 @@ fun SelectTextSheet(
 ) {
     val context = LocalContext.current
     var markdown by rememberSaveable { mutableStateOf(false) }
-    val blocks = remember(content, plainText) { if (plainText) emptyList<MarkdownBlock>() else parseMarkdownBlocks(content) }
+    val shownContent = remember(content, plainText) { if (plainText) content else MessageCopy.answer(content) }
+    val blocks = remember(shownContent, plainText) { if (plainText) emptyList<MarkdownBlock>() else parseMarkdownBlocks(shownContent) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -72,7 +73,7 @@ fun SelectTextSheet(
                     IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L.common.close) }
                     Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = {
-                        if (SafeClipboard.copy(context, if (plainText) title else "Copied Response", content)) Toast.makeText(context, if (plainText) L.common.copied else L.components.selectText.copiedResponse, Toast.LENGTH_SHORT).show()
+                        if (SafeClipboard.copy(context, if (plainText) title else "Copied Response", shownContent)) Toast.makeText(context, if (plainText) L.common.copied else L.components.selectText.copiedResponse, Toast.LENGTH_SHORT).show()
                     }) { Icon(Icons.Outlined.ContentCopy, L.components.selectText.copyAll) }
                 }
                 if (!plainText) {
@@ -89,7 +90,7 @@ fun SelectTextSheet(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         if (markdown || plainText) {
-                            Text(content, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text(shownContent, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp)
                         } else {
                             blocks.forEach { block -> SelectableBlock(block) }
                         }

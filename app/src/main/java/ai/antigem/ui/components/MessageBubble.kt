@@ -324,19 +324,11 @@ fun MessageBubble(
                             horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(
-                                onClick = {
-                                    if (SafeClipboard.copy(context, "Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = L.components.messageBubble.copyMessage,
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
+                            AssistantCopyButton(
+                                message = message,
+                                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp),
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                            )
 
                             Spacer(modifier = Modifier.width(4.dp))
 
@@ -777,6 +769,62 @@ fun UserMessageBubble(
 }
 
 @Composable
+private fun AssistantCopyButton(
+    message: ChatMessage,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+) {
+    val context = LocalContext.current
+    val parts = remember(message.content, message.thoughtText) { MessageCopy.parts(message.content, message.thoughtText) }
+    var showMenu by remember { mutableStateOf(false) }
+    fun copy(text: String) {
+        if (text.isEmpty()) return
+        if (SafeClipboard.copy(context, "Copied Response", text)) {
+            Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
+        }
+    }
+    Box {
+        IconButton(
+            onClick = { if (parts.thinking.isNotEmpty()) showMenu = true else copy(parts.answer) },
+            modifier = modifier
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ContentCopy,
+                contentDescription = L.components.messageBubble.copyMessage,
+                tint = tint,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        if (showMenu) {
+            DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(L.components.messageBubble.copyAnswerOnly) },
+                    enabled = parts.answer.isNotEmpty(),
+                    onClick = {
+                        showMenu = false
+                        copy(parts.answer)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(L.components.messageBubble.copyThinkingOnly) },
+                    onClick = {
+                        showMenu = false
+                        copy(parts.thinking)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(L.components.messageBubble.copyBoth) },
+                    onClick = {
+                        showMenu = false
+                        copy(MessageCopy.both(parts))
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun AssistantMessageFooter(
     message: ChatMessage,
     isDevModeEnabled: Boolean = false,
@@ -790,7 +838,6 @@ fun AssistantMessageFooter(
     showStats: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -813,19 +860,11 @@ fun AssistantMessageFooter(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = {
-                    if (SafeClipboard.copy(context, "Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
-                },
-                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = L.components.messageBubble.copyMessage,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    modifier = Modifier.size(15.dp)
-                )
-            }
+            AssistantCopyButton(
+                message = message,
+                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+            )
 
             Spacer(modifier = Modifier.width(4.dp))
 

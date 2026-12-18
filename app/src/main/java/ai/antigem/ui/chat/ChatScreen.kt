@@ -5158,7 +5158,7 @@ private class FeedIndex {
  */
 private fun feedItemPlainText(item: ChatFeedItem, format: (String) -> String): String? = when (item) {
     is ChatFeedItem.User -> item.message.content.trim().takeIf { it.isNotEmpty() }
-    is ChatFeedItem.StreamingMessage -> ai.antigem.ui.components.MemoryBlocks.strip(item.message.content).takeIf { it.isNotEmpty() }
+    is ChatFeedItem.StreamingMessage -> ai.antigem.ui.components.MessageCopy.answer(item.message.content, item.message.thoughtText).takeIf { it.isNotEmpty() }
     is ChatFeedItem.AssistantBlock -> item.block.feedPlainText(format)
     else -> null
 }
