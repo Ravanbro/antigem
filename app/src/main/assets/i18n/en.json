@@ -551,6 +551,8 @@
     "agent.openCodeTranscript.rateLimited": "Rate limited",
     "agent.openCodeTranscript.notSignedInToTheProvider": "Not signed in to the provider",
     "agent.openCodeTranscript.providerError": "Provider error",
+    "agent.openCodeTranscript.imageInputRejected": "Image input rejected",
+    "agent.openCodeTranscript.imageInputRejectedHint": "The provider rejected the image input. This can be temporary (some provider endpoints fail intermittently): retry this reply with the image kept, or pick another model if it keeps failing.",
     "agent.openCodeTranscript.opencodeError": "OpenCode error",
     "agent.openCodeTranscript.question": "Question",
     "agent.openCodeTranscript.questions": "Questions",

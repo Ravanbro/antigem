@@ -2,6 +2,9 @@
 
 AntiGem can build real Android apps **on the phone itself**: Kotlin or Java apps with **Jetpack Compose**, **Flutter** apps and **React Native** apps. Gradle, the Android SDK, Flutter and Node.js run in an **Ubuntu container** (proot-distro) inside the terminal, the same container REA uses, so parts both need (Java 21, Node.js) are installed only once.
 
+> [!NOTE]
+> **Flutter does not run natively in AntiGem's Termux environment.** Flutter's `dart` binary is built for glibc (`ld-linux-aarch64.so.1`), while Termux uses Android's bionic linker (`/system/bin/linker64`). Running `flutter` or `dart` directly in the terminal therefore fails (wrong loader / cannot execute); this is an ABI mismatch, not a crash or a missing package. The supported way is the hybrid flow under **proot**: install Flutter from **Settings → Android Development** and run it inside the Ubuntu container (`adev flutter …`, or open a shell there with `proot-distro login ubuntu`). Rebuilding Flutter/Dart to run as an `aarch64-linux-android` host on Termux is not a local workaround.
+
 It is not tied to one agent: Antigravity, Claude Code and OpenCode all build apps the same way, with the `adev` command in the terminal. Nothing needs to be added to an agent's MCP settings.
 
 
@@ -109,6 +112,7 @@ A skills-only plugin that teaches agents to check what is installed, install wha
 | A library *requires … compileSdk NN* | Raise `compileSdk` in `app/build.gradle.kts`; Gradle downloads the platform. |
 | Build *Killed* / *daemon disappeared* | Android ran out of memory: close other apps and keep AntiGem open. |
 | Flutter **release** build cannot find `gen_snapshot` | Install *Flutter release builds* (part of Flutter on the page). |
+| `flutter` / `dart` fails directly in the terminal (linker / cannot execute / glibc vs bionic) | Flutter cannot run natively in Termux: its `dart` binary needs glibc, while Termux uses bionic. Use the supported proot flow: run it inside the Ubuntu container with `adev flutter …` or `proot-distro login ubuntu`. |
 | Apps with **C/C++ code** (React Native, CMake) fail at CMake / NDK | Install *C/C++ (NDK)*. |
 | React Native app says *Unable to load script* | It is a debug build: start Metro (`adev npx react-native start` in the project folder) or build a release APK. |
 | No space left | **Clean Gradle cache**, delete old projects' `build` folders. |

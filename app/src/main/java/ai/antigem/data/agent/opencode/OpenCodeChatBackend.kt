@@ -933,8 +933,13 @@ class OpenCodeChatBackend(
         check(accepted) { _conversationError.value ?: L.agent.openCodeChatBackend.opencodeDidNotTakeTheMessage }
     }
 
-    private fun dispatchPrompt(content: String, delivery: QueueDelivery?, onAccepted: (() -> Unit)? = null): Job? {
-        val atts = delivery?.message?.attachments ?: store.attachments.value
+    private fun dispatchPrompt(
+        content: String,
+        delivery: QueueDelivery?,
+        attachments: List<ChatAttachment>? = null,
+        onAccepted: (() -> Unit)? = null
+    ): Job? {
+        val atts = attachments ?: delivery?.message?.attachments ?: store.attachments.value
         if (content.isBlank() && atts.isEmpty()) return null
         val conv = store.currentConversation.value ?: return null
         if (conv.agent != AgentKind.OPENCODE) return null
@@ -942,7 +947,7 @@ class OpenCodeChatBackend(
             _toasts.tryEmit("OpenCode is not available: ${_state.value.label}. Check Settings → OpenCode.")
             return null
         }
-        if (delivery == null) store.attachments.value = emptyList()
+        if (delivery == null && attachments == null) store.attachments.value = emptyList()
         val text = content.trim()
         val title = if (conv.title == "New Chat" || conv.title.isBlank()) {
             val first = ai.antigem.data.remote.PromptExpansion.collapse(text.ifBlank { L.agent.openCodeChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.openCodeChatBackend.chat
@@ -963,7 +968,7 @@ class OpenCodeChatBackend(
                 return@launch
             }
             // images show as previews, other files sent by the app by name; files by path come from the text's list
-            val images = atts.filter { it.isImage && !it.base64.isNullOrBlank() }
+            val images = atts.filter { it.isImage && (!it.base64.isNullOrBlank() || !it.localUri.isNullOrBlank()) }
             transcript.addLocalPrompt(msgId, text, atts.filter { !it.reference && it !in images }.map { it.name }, images)
             val pendingTurn = if (busy) null else ActiveTurn(System.nanoTime(), updated.modelId).also { activeTurns[conv.id] = it }
             startWatchdog(conv.id)
@@ -1552,7 +1557,7 @@ class OpenCodeChatBackend(
             if (prompt == null || prompt.local) { _toasts.tryEmit("Nothing to retry here"); return@launch }
             if (!revertTo(sid, prompt.id, restoreFiles = false)) return@launch
             reload(sid)
-            withContextMain { sendMessage(prompt.text) }
+            withContextMain { dispatchPrompt(prompt.text, null, attachments = prompt.images) }
         }
     }
 

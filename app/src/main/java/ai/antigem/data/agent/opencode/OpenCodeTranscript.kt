@@ -696,8 +696,18 @@ class OpenCodeTranscript(var sessionId: String = "") {
 
     private fun setError(msg: Msg, err: JsonObject) {
         msg.errorTitle = errorTitle(err)
-        msg.error = err.str("message") ?: err.toString()
+        val message = err.str("message") ?: err.toString()
+        msg.error = if (isImageInputRejection(err)) {
+            message + "\n\n" + L.agent.openCodeTranscript.imageInputRejectedHint
+        } else message
         msg.errorAuth = isAuthError(err)
+    }
+
+    /** A provider refusal like "this model does not support image input" (often a temporary endpoint failure). */
+    internal fun isImageInputRejection(err: JsonObject): Boolean {
+        val text = (err.str("message") ?: err.toString()).lowercase()
+        return text.contains("does not support image") ||
+            (text.contains("image") && (text.contains("not supported") || text.contains("unsupported")))
     }
 
     private fun isAuthError(err: JsonObject): Boolean {
@@ -709,6 +719,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
     }
 
     private fun errorTitle(err: JsonObject): String = when {
+        isImageInputRejection(err) -> L.agent.openCodeTranscript.imageInputRejected
         err.str("type")?.contains("rate-limit") == true -> L.agent.openCodeTranscript.rateLimited
         err.str("type")?.contains("auth") == true -> L.agent.openCodeTranscript.notSignedInToTheProvider
         err.str("type")?.startsWith("provider") == true -> L.agent.openCodeTranscript.providerError

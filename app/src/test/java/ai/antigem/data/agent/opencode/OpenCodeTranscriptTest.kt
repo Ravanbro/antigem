@@ -1,5 +1,6 @@
 package ai.antigem.data.agent.opencode
 
+import ai.antigem.i18n.L
 import ai.antigem.domain.model.MessageRole
 import ai.antigem.domain.model.ToolType
 import kotlinx.serialization.json.JsonArray
@@ -335,6 +336,21 @@ class OpenCodeTranscriptTest {
         t.loadHistory(miniHistory, active = false)
         val msgs = t.toChatMessages("ses_m")
         assertEquals("msg_a1", t.promptBefore(msgs[1].id)?.id)
+    }
+
+    @Test
+    fun imageInputRejectionGetsClearTitleAndHint() {
+        val t = OpenCodeTranscript("ses_img")
+        t.apply("session.execution.started", obj("""{"sessionID":"ses_img"}"""))
+        t.apply("session.step.started", obj("""{"sessionID":"ses_img","assistantMessageID":"msg_img"}"""))
+        t.apply(
+            "session.execution.failed",
+            obj("""{"sessionID":"ses_img","error":{"type":"provider.unknown","message":"ModelError: this model does not support image input"}}""")
+        )
+        val reply = t.toChatMessages("ses_img").single()
+        assertFalse(reply.isStreaming)
+        assertTrue(reply.content.contains(L.agent.openCodeTranscript.imageInputRejected))
+        assertTrue(reply.content.contains(L.agent.openCodeTranscript.imageInputRejectedHint))
     }
 
     private fun obj(json: String) = OpenCodeJson.parseToJsonElement(json).jsonObject
