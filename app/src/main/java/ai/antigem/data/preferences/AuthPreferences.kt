@@ -93,6 +93,8 @@ class AuthPreferences(private val context: Context) {
         val TERMINAL_BUFFER_SIZE = androidx.datastore.preferences.core.intPreferencesKey("terminal_buffer_size")
         val TERMINAL_THEME = stringPreferencesKey("terminal_theme")
         val TERMINAL_SESSION_PILL_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_session_pill_enabled")
+        val TERMINAL_SESSION_PILL_POS_X = androidx.datastore.preferences.core.floatPreferencesKey("terminal_session_pill_pos_x")
+        val TERMINAL_SESSION_PILL_POS_Y = androidx.datastore.preferences.core.floatPreferencesKey("terminal_session_pill_pos_y")
         val TERMINAL_DRAWER_SWIPE_AREA = stringPreferencesKey("terminal_drawer_swipe_area")
         val TERMINAL_DRAWER_SWIPE_HINT = androidx.datastore.preferences.core.booleanPreferencesKey("terminal_drawer_swipe_hint")
         val TERMINAL_EXTRA_KEYS = stringPreferencesKey("terminal_extra_keys")
@@ -403,6 +405,7 @@ class AuthPreferences(private val context: Context) {
         private val MIRRORED_FLOATS = listOf(
             APP_FONT_SCALE, FLOATING_SWITCHER_POS_X, FLOATING_SWITCHER_POS_Y, FLOATING_SWITCHER_SCALE,
             OVERVIEW_PILL_POS_X, OVERVIEW_PILL_POS_Y, OVERVIEW_PILL_SCALE,
+            TERMINAL_SESSION_PILL_POS_X, TERMINAL_SESSION_PILL_POS_Y,
         )
 
         /**
@@ -598,6 +601,33 @@ class AuthPreferences(private val context: Context) {
     suspend fun saveTerminalSessionPillEnabled(enabled: Boolean) {
         syncPrefs.edit().putBoolean("terminal_session_pill_enabled", enabled).apply()
         context.dataStore.edit { it[TERMINAL_SESSION_PILL_ENABLED] = enabled }
+    }
+
+    /** Where the terminal's floating session pill sits: ratios (0..1) of its safe travel range, default top-right. */
+    val terminalSessionPillPosX: Flow<Float> = context.dataStore.data
+        .map { it[TERMINAL_SESSION_PILL_POS_X] ?: 1f }
+
+    val terminalSessionPillPosY: Flow<Float> = context.dataStore.data
+        .map { it[TERMINAL_SESSION_PILL_POS_Y] ?: 0f }
+
+    fun getTerminalSessionPillPositionSync(): Pair<Float, Float> =
+        syncPrefs.getFloat("terminal_session_pill_pos_x", 1f) to syncPrefs.getFloat("terminal_session_pill_pos_y", 0f)
+
+    suspend fun saveTerminalSessionPillPosition(x: Float, y: Float) {
+        val rx = x.coerceIn(0f, 1f)
+        val ry = y.coerceIn(0f, 1f)
+        syncPrefs.edit()
+            .putFloat("terminal_session_pill_pos_x", rx)
+            .putFloat("terminal_session_pill_pos_y", ry)
+            .apply()
+        context.dataStore.edit {
+            it[TERMINAL_SESSION_PILL_POS_X] = rx
+            it[TERMINAL_SESSION_PILL_POS_Y] = ry
+        }
+    }
+
+    suspend fun resetTerminalSessionPillPosition() {
+        saveTerminalSessionPillPosition(1f, 0f)
     }
 
     /**

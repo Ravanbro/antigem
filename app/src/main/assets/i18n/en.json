@@ -11713,7 +11713,8 @@
     "teams.teamChat.mention": "Mention",
     "teams.teamChat.taskShortcut": "Task",
     "teams.teamChat.messagePlaceholder": "Message {title}…",
-    "teams.teamChat.copied": "Copied"
+    "teams.teamChat.copied": "Copied",
+    "settings.dialog.resetSessionPillPosition": "Reset Session Pill Position"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

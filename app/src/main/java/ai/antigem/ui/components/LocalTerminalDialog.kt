@@ -35,7 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -393,8 +395,16 @@ fun LocalTerminalContent(
         }
     }
 
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val initialPillPos = remember { authPreferences.getTerminalSessionPillPositionSync() }
+    val sessionPillPosX by authPreferences.terminalSessionPillPosX
+        .collectAsState(initial = initialPillPos.first)
+    val sessionPillPosY by authPreferences.terminalSessionPillPosY
+        .collectAsState(initial = initialPillPos.second)
+    var pillSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var pillX by remember { mutableFloatStateOf(0f) }
+    var pillY by remember { mutableFloatStateOf(0f) }
+    var pillPositionInitialized by remember { mutableStateOf(false) }
+    var isDraggingPill by remember { mutableStateOf(false) }
 
     LaunchedEffect(savedCursorStyle, savedBufferSize) {
         LocalTerminalManager.updatePreferences(savedCursorStyle, savedBufferSize)
@@ -991,30 +1001,91 @@ fun LocalTerminalContent(
             )
         }
 
-        // DRAGGABLE FLOATING TAB PILL (Move anywhere on screen); can be turned off in Settings → Terminal
+        // DRAGGABLE FLOATING TAB PILL (Move anywhere inside the safe area); can be turned off in Settings → Terminal
         if (showFloatingPill && sessionPillEnabled && customSession == null) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 8.dp, end = 10.dp)
-                    .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            dragOffsetX += dragAmount.x
-                            dragOffsetY += dragAmount.y
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val containerW = constraints.maxWidth.toFloat()
+                val containerH = constraints.maxHeight.toFloat()
+                val safeDrawing = WindowInsets.safeDrawing
+                val safeLeft = safeDrawing.getLeft(density).toFloat()
+                val safeTop = safeDrawing.getTop(density).toFloat()
+                val safeRight = safeDrawing.getRight(density).toFloat()
+                val marginX = with(density) { 10.dp.toPx() }
+                val marginY = with(density) { 8.dp.toPx() }
+                val currentBounds by rememberUpdatedState(newValue = {
+                    terminalPillBounds(
+                        containerWidth = containerW,
+                        containerHeight = containerH,
+                        pillWidth = pillSize.width.toFloat(),
+                        pillHeight = pillSize.height.toFloat(),
+                        safeLeft = safeLeft,
+                        safeTop = safeTop,
+                        safeRight = safeRight,
+                        marginX = marginX,
+                        marginY = marginY,
+                    )
+                })
+                fun persistPillPosition() {
+                    if (!pillPositionInitialized) return
+                    val bounds = currentBounds()
+                    val (rx, ry) = bounds.ratioForPosition(pillX, pillY)
+                    coroutineScope.launch { authPreferences.saveTerminalSessionPillPosition(rx, ry) }
+                }
+
+                LaunchedEffect(
+                    containerW, containerH, pillSize, safeLeft, safeTop, safeRight, sessionPillPosX, sessionPillPosY
+                ) {
+                    if (containerW <= 0f || containerH <= 0f || pillSize.width <= 0 || pillSize.height <= 0 || isDraggingPill) return@LaunchedEffect
+                    val bounds = currentBounds()
+                    val (x, y) = bounds.positionForRatio(sessionPillPosX, sessionPillPosY)
+                    pillX = x
+                    pillY = y
+                    pillPositionInitialized = true
+                    val rx = sessionPillPosX.coerceIn(0f, 1f)
+                    val ry = sessionPillPosY.coerceIn(0f, 1f)
+                    if (rx != sessionPillPosX || ry != sessionPillPosY) {
+                        coroutineScope.launch { authPreferences.saveTerminalSessionPillPosition(rx, ry) }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .graphicsLayer { alpha = if (pillPositionInitialized) 1f else 0f }
+                        .onSizeChanged { if (it.width > 0 && it.height > 0) pillSize = it }
+                        .offset {
+                            val bounds = currentBounds()
+                            val (x, y) = bounds.clamp(pillX, pillY)
+                            IntOffset(x.roundToInt(), y.roundToInt())
                         }
-                    },
-                shape = RoundedCornerShape(20.dp),
-                color = ai.antigem.theme.AppColors.editorPanel.copy(alpha = 0.95f),
-                border = BorderStroke(1.dp, ai.antigem.theme.AppColors.editorText.copy(alpha = 0.22f)),
-                shadowElevation = 8.dp
-            ) {
-            Row(
-                modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = { isDraggingPill = true },
+                                onDragEnd = {
+                                    isDraggingPill = false
+                                    persistPillPosition()
+                                },
+                                onDragCancel = {
+                                    isDraggingPill = false
+                                    persistPillPosition()
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val bounds = currentBounds()
+                                    val (x, y) = bounds.clamp(pillX + dragAmount.x, pillY + dragAmount.y)
+                                    pillX = x
+                                    pillY = y
+                                }
+                            )
+                        },
+                    shape = RoundedCornerShape(20.dp),
+                    color = ai.antigem.theme.AppColors.editorPanel.copy(alpha = 0.95f),
+                    border = BorderStroke(1.dp, ai.antigem.theme.AppColors.editorText.copy(alpha = 0.22f)),
+                    shadowElevation = 8.dp
+                ) {
+                Row(
+                    modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 // Active Tab Name & Switcher Dropdown Anchor
                 Box {
                     val activeTitle by activeSession.title.collectAsState()
@@ -1169,6 +1240,7 @@ fun LocalTerminalContent(
                 }
             }
         }
+            }
         }
 
         // SESSIONS DRAWER (Termux's left drawer), above the terminal and the pill
