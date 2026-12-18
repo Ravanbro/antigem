@@ -109,19 +109,22 @@ object TerminalDrawerButtons {
     const val KEYBOARD = "keyboard"
     const val NEW_SESSION = "new"
     const val CLOSE_ALL = "closeAll"
+    const val NONE = "none"
     val ALL = listOf(SETTINGS, KEYBOARD, NEW_SESSION, CLOSE_ALL)
 
     /** Default hides Settings so the in-app and standalone terminals look the same (3 buttons); users can enable it. */
     val DEFAULT = listOf(KEYBOARD, NEW_SESSION, CLOSE_ALL)
 
     fun parse(raw: String?): List<String> {
+        if (raw == NONE) return emptyList()
         if (raw.isNullOrBlank()) return DEFAULT
-        val ids = raw.split(',').map { it.trim() }.filter { it in ALL }.distinct()
-        return ids
+        return raw.split(',').map { it.trim() }.filter { it in ALL }.distinct()
     }
 
-    fun serialize(buttons: List<String>): String =
-        buttons.map { it.trim() }.filter { it in ALL }.distinct().joinToString(",")
+    fun serialize(buttons: List<String>): String {
+        val clean = buttons.map { it.trim() }.filter { it in ALL }.distinct()
+        return if (clean.isEmpty()) NONE else clean.joinToString(",")
+    }
 }
 
 /**
