@@ -3335,9 +3335,29 @@ private val TABLE_SEP_CELL_REGEX = Regex("^:?-+:?$")
 // Line patterns of [parseMarkdownBlocks], compiled once (it used to build each of them again for every line it read).
 private val THOUGHT_DURATION_REGEX = Regex("""(?:duration=|:)([0-9]+)""", RegexOption.IGNORE_CASE)
 private val LINKED_IMAGE_LINE_REGEX = Regex("""^\s*\[!\[(.*?)\]\((.*?)\)\]\((.*?)\)\s*$""", RegexOption.IGNORE_CASE)
-private val VIDEO_LINE_REGEX = Regex("^\\s*!\\[(.*?)\\]\\(([^\\s)]+\\.(?:mp4|webm|mov|m4v|3gp|m3u8)(?:\\?[^\\s)]*)?)\\)\\s*$", RegexOption.IGNORE_CASE)
-private val IMAGE_URL_LINE_REGEX = Regex("""^\s*!\[(.*?)\]\(((?:https?://|file://|content://|data:image/)[^\s)]+)\)\s*$""", RegexOption.IGNORE_CASE)
-private val IMAGE_PATH_LINE_REGEX = Regex("^\\s*!\\[(.*?)\\]\\(([^\\s)]+\\.(?:png|jpe?g|webp|gif|svg)(?:\\?[^\\s)]*)?)\\)\\s*$", RegexOption.IGNORE_CASE)
+private const val MEDIA_TITLE_PART = """(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?"""
+private const val MEDIA_BARE_PATH_PART = """(?:[^\s()]|\([^\s()]*\))+"""
+private val VIDEO_LINE_REGEX = Regex(
+    """^\s*!\[(.*?)\]\(\s*(<[^>]*\.(?:mp4|webm|mov|m4v|3gp|m3u8)(?:\?[^>]*)?>|$MEDIA_BARE_PATH_PART\.(?:mp4|webm|mov|m4v|3gp|m3u8)(?:\?(?:[^\s()]|\([^\s()]*\))*)?)$MEDIA_TITLE_PART\s*\)\s*$""",
+    RegexOption.IGNORE_CASE
+)
+private val IMAGE_URL_LINE_REGEX = Regex(
+    """^\s*!\[(.*?)\]\(\s*(<(?:(?:https?://|file://|content://|data:image/)[^>]+)>|(?:(?:https?://|file://|content://|data:image/)$MEDIA_BARE_PATH_PART))$MEDIA_TITLE_PART\s*\)\s*$""",
+    RegexOption.IGNORE_CASE
+)
+private val IMAGE_PATH_LINE_REGEX = Regex(
+    """^\s*!\[(.*?)\]\(\s*(<[^>]*\.(?:png|jpe?g|webp|gif|svg)(?:\?[^>]*)?>|$MEDIA_BARE_PATH_PART\.(?:png|jpe?g|webp|gif|svg)(?:\?(?:[^\s()]|\([^\s()]*\))*)?)$MEDIA_TITLE_PART\s*\)\s*$""",
+    RegexOption.IGNORE_CASE
+)
+
+/** A Markdown media destination without `<...>` and with `%20` decoded for local paths ([HubMediaResolver]). */
+private fun normalizeMediaDestination(raw: String): String {
+    val s = raw.trim().removeSurrounding("<", ">").trim()
+    if (s.startsWith("http://", ignoreCase = true) || s.startsWith("https://", ignoreCase = true) ||
+        s.startsWith("content://", ignoreCase = true) || s.startsWith("data:", ignoreCase = true)
+    ) return s
+    return runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrDefault(s)
+}
 private val HEADER_LINE_REGEX = Regex("^(#{1,6})\\s+(.*)")
 private val TASK_LINE_REGEX = Regex("^[-*]\\s+\\[([ xX])\\]\\s+.*")
 private val TASK_PARTS_REGEX = Regex("^[-*]\\s+\\[([ xX])\\]\\s+(.*)")
@@ -3682,7 +3702,7 @@ fun parseMarkdownBlocks(
         // .m3u8 = an HLS stream (e.g. a ClipPolish preview that plays while it renders); Android's player streams it.
         val videoMatch = VIDEO_LINE_REGEX.find(line)
         if (videoMatch != null) {
-            result.add(MarkdownBlock.Video(alt = videoMatch.groupValues[1], url = videoMatch.groupValues[2]))
+            result.add(MarkdownBlock.Video(alt = videoMatch.groupValues[1], url = normalizeMediaDestination(videoMatch.groupValues[2])))
             i++
             continue
         }
@@ -3691,7 +3711,7 @@ fun parseMarkdownBlocks(
         val imageMatch = IMAGE_URL_LINE_REGEX.find(line)
         if (imageMatch != null) {
             val alt = imageMatch.groupValues[1]
-            val url = imageMatch.groupValues[2]
+            val url = normalizeMediaDestination(imageMatch.groupValues[2])
             val ytId = extractYouTubeVideoId(url)
             if (ytId != null) {
                 result.add(
@@ -3714,7 +3734,7 @@ fun parseMarkdownBlocks(
         val linkImgMatch = IMAGE_PATH_LINE_REGEX.find(line)
         if (linkImgMatch != null) {
             val alt = linkImgMatch.groupValues[1]
-            val url = linkImgMatch.groupValues[2]
+            val url = normalizeMediaDestination(linkImgMatch.groupValues[2])
             result.add(MarkdownBlock.Image(alt = alt, url = url))
             i++
             continue
