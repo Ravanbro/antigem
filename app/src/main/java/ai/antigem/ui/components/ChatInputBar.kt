@@ -194,6 +194,7 @@ fun ChatInputBar(
     onOpenThinkingSelector: () -> Unit,
     isStreaming: Boolean,
     isBackgroundActive: Boolean = false,
+    agent: ai.antigem.domain.model.AgentKind? = null,
     /** Handles the send request and clears [textFieldState] when the draft is consumed. */
     onSendMessage: (String) -> Unit,
     onStopStreaming: () -> Unit,
@@ -640,8 +641,11 @@ fun ChatInputBar(
     val hasText by remember(textFieldState) { derivedStateOf { textFieldState.text.isNotBlank() } }
     val canSend = hasText || attachments.isNotEmpty()
     val appQueue = messageQueue?.view?.collectAsState()?.value
-    val queueEnabled = messageQueue?.settings?.collectAsState()?.value?.enabled == true
-    val addingToQueue = queueEnabled && (isStreaming || isBackgroundActive || appQueue != null)
+    val queueSettings = messageQueue?.settings?.collectAsState()?.value
+    val queueEnabled = queueSettings?.enabled == true
+    val steering = queueEnabled && queueSettings?.steerCodex == true &&
+        agent == ai.antigem.domain.model.AgentKind.CODEX && isStreaming && appQueue?.queue?.paused == null
+    val addingToQueue = queueEnabled && !steering && (isStreaming || isBackgroundActive || appQueue != null)
     // attachments still being prepared or copied must be ready first (they go with the message)
     val attachmentsBusy = isUploadingAttachment || attachmentProgress.isNotEmpty()
     val familyColor = if (selectedModel.family == ModelFamily.CLAUDE) ClaudeTerracotta else GeminiBlue

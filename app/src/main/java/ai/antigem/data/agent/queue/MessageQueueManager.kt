@@ -17,7 +17,8 @@ data class QueueSettings(
     val delaySeconds: Int = 1,
     val persist: Boolean = true,
     val pauseOnStop: Boolean = true,
-    val pauseOnError: Boolean = true
+    val pauseOnError: Boolean = true,
+    val steerCodex: Boolean = false
 )
 
 @Serializable
@@ -28,7 +29,10 @@ data class PendingMessage(
     val text: String,
     val attachments: List<ChatAttachment>,
     val id: String = UUID.randomUUID().toString(),
-    val media: Map<Int, Int> = emptyMap()
+    val media: Map<Int, Int> = emptyMap(),
+    // Never steer restored messages into a later turn.
+    @kotlinx.serialization.Transient val steerTurnId: String? = null,
+    @kotlinx.serialization.Transient val steerOnStart: Boolean = false
 )
 
 enum class QueueDecision { SEND, QUEUED, FULL }
@@ -50,20 +54,31 @@ data class QueueTarget(
     val busy: Boolean,
     val available: Boolean,
     val failed: Boolean = false,
-    val completedHistory: Boolean = false
-)
+    val completedHistory: Boolean = false,
+    val steerTurnId: String? = null,
+    val startingTurn: Boolean = false
+) {
+    fun accepts(turnId: String?): Boolean {
+        if (!available) return false
+        if (turnId == null) return !busy
+        return busy && key.agent == AgentKind.CODEX && steerTurnId == turnId
+    }
+}
 
 data class QueueView(
     val queue: ChatQueue,
     val automatic: Boolean,
     val canSend: Boolean,
-    val available: Boolean
+    val available: Boolean,
+    val steerTurnId: String?
 ) {
+    // A manual send may target a live turn. Automatic queue delivery always waits for idle.
+    fun canSendNow(item: PendingMessage) = canSend || (steerTurnId != null && !item.text.trimStart().startsWith("/"))
     val autoReady get() = automatic && canSend && queue.paused == null && !queue.awaitingTurn
 }
 
 /** Only a positive response from the backend retires the item. A timeout needs human review. */
-class QueueDelivery(val message: PendingMessage) {
+class QueueDelivery(val message: PendingMessage, val steerTurnId: String? = null) {
     internal val result = CompletableDeferred<Boolean>()
     fun accepted() { result.complete(true) }
     fun rejected() { result.complete(false) }
@@ -130,7 +145,7 @@ class MessageQueueManager(
                         queues.entries.forEach { entry ->
                             val q = entry.value
                             entry.setValue(q.copy(items = q.items.map { item ->
-                                staged[item.id]?.copy(text = item.text) ?: item
+                                staged[item.id]?.let { item.copy(attachments = it.attachments, media = it.media) } ?: item
                             }))
                         }
                         refresh()
@@ -164,7 +179,12 @@ class MessageQueueManager(
         val q = queues[t.key]
         if (q == null && !t.busy) return QueueDecision.SEND
         if (!loaded || attachments.size > 32) return QueueDecision.FULL
-        val item = PendingMessage(text, attachments.toList())
+        // Never promote old queued messages just because the user changed the preference.
+        val direct = prefs.value.steerCodex && t.key.agent == AgentKind.CODEX && t.busy && t.available &&
+            q?.paused == null && !text.trimStart().startsWith("/")
+        val item = PendingMessage(text, attachments.toList(),
+            steerTurnId = t.steerTurnId.takeIf { direct },
+            steerOnStart = direct && t.startingTurn && t.steerTurnId == null)
         val current = q ?: ChatQueue(t.key)
         val next = current.copy(items = current.items + item)
         if (!fits(next)) return QueueDecision.FULL
@@ -208,8 +228,28 @@ class MessageQueueManager(
                 queues[t.key] = q
             }
         }
+        if (!t.busy && q.items.any { it.steerOnStart }) {
+            q = q.copy(items = q.items.map { it.copy(steerOnStart = false) })
+            queues[t.key] = q
+        }
+        val ready = loaded && t.available && q.sending == null && editing == null
+        val turn = t.steerTurnId?.takeIf { ready && t.accepts(it) && prefs.value.enabled }
+        if (turn != null && q.paused == null && prefs.value.steerCodex) {
+            // The streaming flag can arrive before turn/started. Bind once, never to a subsequent turn.
+            if (q.items.any { it.steerOnStart }) {
+                q = q.copy(items = q.items.map {
+                    if (it.steerOnStart) it.copy(steerOnStart = false, steerTurnId = turn) else it
+                })
+                queues[t.key] = q
+            }
+            val direct = q.items.firstOrNull { it.steerTurnId == turn && !it.text.trimStart().startsWith("/") }
+            if (direct != null) {
+                dispatch(t.key, direct.id, auto = false, turnId = turn, direct = true)
+                return
+            }
+        }
         val v = QueueView(q, prefs.value.enabled && (q.automatic ?: prefs.value.automatic),
-            loaded && t.available && !t.busy && q.sending == null && editing == null, t.available)
+            ready && !t.busy, t.available, turn)
         val previous = visible.value
         visible.value = v
         if (!v.autoReady) {
@@ -234,7 +274,8 @@ class MessageQueueManager(
             !stopped && failed && prefs.value.pauseOnError -> QueuePause.ERROR
             else -> null
         }
-        queues[key] = q.copy(awaitingTurn = false, paused = q.paused ?: reason)
+        queues[key] = q.copy(awaitingTurn = false, paused = q.paused ?: reason,
+            items = q.items.map { if (it.steerOnStart) it.copy(steerOnStart = false) else it })
         changed()
     }
 
@@ -292,12 +333,18 @@ class MessageQueueManager(
         else q.copy(items = q.items.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    fun send(key: QueueKey, id: String, auto: Boolean = false) {
+    fun send(key: QueueKey, id: String, auto: Boolean = false, turnId: String? = null) {
+        if (auto && turnId != null) return
+        dispatch(key, id, auto, turnId, direct = false)
+    }
+
+    private fun dispatch(key: QueueKey, id: String, auto: Boolean, turnId: String?, direct: Boolean) {
         val t = target() ?: return
         val q = queues[key] ?: return
-        if (!loaded || key != t.key || t.busy || !t.available || q.sending != null || editing != null) return
+        if (!loaded || key != t.key || !t.accepts(turnId) || q.sending != null || editing != null) return
         if (auto && (visible.value?.autoReady != true || q.items.first().id != id)) return
         val item = q.items.firstOrNull { it.id == id } ?: return
+        if (turnId != null && (!prefs.value.enabled || item.text.trimStart().startsWith("/"))) return
         queues[key] = q.copy(sending = id, awaitingTurn = true)
         changed()
         scope.launch {
@@ -310,12 +357,14 @@ class MessageQueueManager(
             }
             val current = queues[key] ?: return@launch
             val now = target()
-            if (now?.key != key || now.busy || !now.available ||
+            if (now?.key != key || !now.accepts(turnId) ||
+                (turnId != null && !prefs.value.enabled) ||
+                (direct && (current.paused != null || !prefs.value.steerCodex)) ||
                 (auto && (current.paused != null || !prefs.value.enabled || !(current.automatic ?: prefs.value.automatic)))) {
                 update(key) { it.copy(sending = null, awaitingTurn = now?.busy == true) }
                 return@launch
             }
-            val delivery = QueueDelivery(message)
+            val delivery = QueueDelivery(message, turnId)
             try {
                 deliver(key, delivery)
             } catch (e: CancellationException) {

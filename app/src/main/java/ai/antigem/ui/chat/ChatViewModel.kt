@@ -848,7 +848,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 else -> PromptExpansion.hidden(memory) + prompt
             }
             val target = if (delivery != null) queueTarget() else null
-            if (delivery != null && (target == null || destination != target.key || target.busy || !target.available)) {
+            if (delivery != null && (target == null || destination != target.key || !target.accepts(delivery.steerTurnId))) {
                 delivery.rejected()
             } else backendOf(currentConversation.value?.agent).sendMessage(prepared, delivery)
         }
@@ -2156,12 +2156,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.LOCAL -> false
         }
         val busy = waiting || backend.isStreaming.value || memoryWait != null
+        val codexRunning = c.agent == AgentKind.CODEX && backend.isStreaming.value &&
+            codexBackend.pendingApprovals.value.isEmpty() && memoryWait == null && !backend.isLoadingConversation.value
+        val steerId = if (codexRunning) codexBackend.steerTurnId(c.id) else null
         val last = backend.messages.value.lastOrNull()
         val finished = !busy && last?.conversationId == c.id && last.role == MessageRole.ASSISTANT && !last.isStreaming
         return QueueTarget(
             queueKey(c.agent, c.id), busy, available && !backend.isLoadingConversation.value,
             failed = backend.conversationError.value != null || (finished && last.content.contains("<!-- error")),
-            completedHistory = finished
+            completedHistory = finished,
+            steerTurnId = steerId, startingTurn = codexRunning && steerId == null
         )
     }
 
@@ -2190,7 +2194,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 systemConnectionState, agyBackend.isReconnecting, pendingApprovals,
                 claudeAccount.state, claudeBackend.pendingPermissions, claudeBackend.isCompacting,
                 openCodeBackend.state, openCodeBackend.pendingPermissions, codexBackend.state,
-                codexBackend.pendingApprovals, dshBackend.state, dshBackend.pendingApprovals,
+                codexBackend.pendingApprovals, codexBackend.steerTarget, dshBackend.state, dshBackend.pendingApprovals,
                 localBackend.state, localBackend.engineBusy
             ).conflate().collect { messageQueue.refresh() }
         }

@@ -3869,6 +3869,7 @@ fun ChatScreen(
                     },
                     isStreaming = isActivelyRunning,
                     isBackgroundActive = isBackgroundActive,
+                    agent = currentConv?.agent,
                     onSendMessage = { text ->
                         // dsh's "/model", "/settings"…: the app's screens
                         if (attachments.isEmpty() && ai.antigem.ui.dsh.runDshAppCommand(text, openChatModelSelector)) {
