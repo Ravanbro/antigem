@@ -5862,18 +5862,20 @@ private fun TerminalSubScreen(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = { coroutineScope.launch { terminalPrefs.resetTerminalSessionPillPosition() } },
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.TERMINAL, L.settings.dialog.resetSessionPillPosition,
-                        keywords = "floating session pill position top right corner move back"
-                    ).fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ClaudeTerracotta)
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(L.settings.dialog.resetSessionPillPosition, fontSize = 12.sp)
+                if (sessionPillEnabled) {
+                    OutlinedButton(
+                        onClick = { coroutineScope.launch { terminalPrefs.resetTerminalSessionPillPosition() } },
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.TERMINAL, L.settings.dialog.resetSessionPillPosition,
+                            keywords = "floating session pill position top right corner move back"
+                        ).fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ClaudeTerracotta)
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(L.settings.dialog.resetSessionPillPosition, fontSize = 12.sp)
+                    }
                 }
 
                 // The app theme's colors in the terminal, or (off, the default) Termux's own black look

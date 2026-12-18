@@ -1006,10 +1006,11 @@ fun LocalTerminalContent(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val containerW = constraints.maxWidth.toFloat()
                 val containerH = constraints.maxHeight.toFloat()
-                val safeDrawing = WindowInsets.safeDrawing
-                val safeLeft = safeDrawing.getLeft(density).toFloat()
-                val safeTop = safeDrawing.getTop(density).toFloat()
-                val safeRight = safeDrawing.getRight(density).toFloat()
+                // The outer Box already applies navigation-bar padding, so the inner area is already inset on
+                // the left/right; only the status bar/cutout at the top is still unconsumed.
+                val safeTop = WindowInsets.safeDrawing.getTop(density).toFloat()
+                val safeLeft = 0f
+                val safeRight = 0f
                 val marginX = with(density) { 10.dp.toPx() }
                 val marginY = with(density) { 8.dp.toPx() }
                 val currentBounds by rememberUpdatedState(newValue = {
