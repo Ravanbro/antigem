@@ -3336,17 +3336,22 @@ private val TABLE_SEP_CELL_REGEX = Regex("^:?-+:?$")
 private val THOUGHT_DURATION_REGEX = Regex("""(?:duration=|:)([0-9]+)""", RegexOption.IGNORE_CASE)
 private val LINKED_IMAGE_LINE_REGEX = Regex("""^\s*\[!\[(.*?)\]\((.*?)\)\]\((.*?)\)\s*$""", RegexOption.IGNORE_CASE)
 private const val MEDIA_TITLE_PART = """(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?"""
-private const val MEDIA_BARE_PATH_PART = """(?:[^\s()]|\([^\s()]*\))+"""
+private const val MEDIA_BARE_ATOM = """(?:[^\s()"']|\([^\s()]*\))"""
+private const val MEDIA_BARE_URL_PART = """$MEDIA_BARE_ATOM+"""
+private const val MEDIA_BARE_PATH_PART = """$MEDIA_BARE_ATOM+(?:\s+$MEDIA_BARE_ATOM+)*"""
+private const val MEDIA_BARE_QUERY_PART = """(?:\?(?:[^\s()"']|\([^\s()]*\))*)?"""
+private const val MEDIA_VIDEO_EXTENSIONS = """(?:mp4|webm|mov|m4v|3gp|m3u8)"""
+private const val MEDIA_IMAGE_EXTENSIONS = """(?:png|jpe?g|webp|gif|svg)"""
 private val VIDEO_LINE_REGEX = Regex(
-    """^\s*!\[(.*?)\]\(\s*(<[^>]*\.(?:mp4|webm|mov|m4v|3gp|m3u8)(?:\?[^>]*)?>|$MEDIA_BARE_PATH_PART\.(?:mp4|webm|mov|m4v|3gp|m3u8)(?:\?(?:[^\s()]|\([^\s()]*\))*)?)$MEDIA_TITLE_PART\s*\)\s*$""",
+    """^\s*!\[(.*?)\]\(\s*(<[^>]*\.$MEDIA_VIDEO_EXTENSIONS(?:\?[^>]*)?>|$MEDIA_BARE_PATH_PART\.$MEDIA_VIDEO_EXTENSIONS$MEDIA_BARE_QUERY_PART)$MEDIA_TITLE_PART\s*\)\s*$""",
     RegexOption.IGNORE_CASE
 )
 private val IMAGE_URL_LINE_REGEX = Regex(
-    """^\s*!\[(.*?)\]\(\s*(<(?:(?:https?://|file://|content://|data:image/)[^>]+)>|(?:(?:https?://|file://|content://|data:image/)$MEDIA_BARE_PATH_PART))$MEDIA_TITLE_PART\s*\)\s*$""",
+    """^\s*!\[(.*?)\]\(\s*(<(?:(?:https?://|file://|content://|data:image/)[^>]+)>|(?:(?:https?://|file://|content://|data:image/)$MEDIA_BARE_URL_PART))$MEDIA_TITLE_PART\s*\)\s*$""",
     RegexOption.IGNORE_CASE
 )
 private val IMAGE_PATH_LINE_REGEX = Regex(
-    """^\s*!\[(.*?)\]\(\s*(<[^>]*\.(?:png|jpe?g|webp|gif|svg)(?:\?[^>]*)?>|$MEDIA_BARE_PATH_PART\.(?:png|jpe?g|webp|gif|svg)(?:\?(?:[^\s()]|\([^\s()]*\))*)?)$MEDIA_TITLE_PART\s*\)\s*$""",
+    """^\s*!\[(.*?)\]\(\s*(<[^>]*\.$MEDIA_IMAGE_EXTENSIONS(?:\?[^>]*)?>|$MEDIA_BARE_PATH_PART\.$MEDIA_IMAGE_EXTENSIONS$MEDIA_BARE_QUERY_PART)$MEDIA_TITLE_PART\s*\)\s*$""",
     RegexOption.IGNORE_CASE
 )
 

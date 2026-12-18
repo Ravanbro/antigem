@@ -19,6 +19,13 @@ class MarkdownMediaParsingTest {
     }
 
     @Test
+    fun barePathWithSpacesIsAccepted() {
+        val img = image("![Proof](/storage/emulated/0/Project/Ticket Booking/chatproof.png)")
+        assertEquals("Proof", img.alt)
+        assertEquals("/storage/emulated/0/Project/Ticket Booking/chatproof.png", img.url)
+    }
+
+    @Test
     fun percentEncodedSpaceIsDecodedForTheResolver() {
         val img = image("![Proof](/storage/emulated/0/Project/Ticket%20Booking/chatproof.png)")
         assertEquals("Proof", img.alt)
@@ -47,6 +54,8 @@ class MarkdownMediaParsingTest {
         assertEquals("/storage/emulated/0/Download/chatproof.png", img.url)
         val angled = image("""![Proof](</storage/emulated/0/Project/Ticket Booking/chatproof.png> 'Ticket proof')""")
         assertEquals("/storage/emulated/0/Project/Ticket Booking/chatproof.png", angled.url)
+        val bareWithSpaces = image("""![Proof](/storage/emulated/0/Project/Ticket Booking/chatproof.png "Ticket proof")""")
+        assertEquals("/storage/emulated/0/Project/Ticket Booking/chatproof.png", bareWithSpaces.url)
     }
 
     @Test
@@ -57,5 +66,7 @@ class MarkdownMediaParsingTest {
         val encoded = video("![Clip](/storage/emulated/0/Project/Ticket%20Booking/clip.mp4)")
         assertEquals("/storage/emulated/0/Project/Ticket Booking/clip.mp4", encoded.url)
         assertTrue(video("![Clip](/storage/emulated/0/Download/clip(1).mp4)").url.endsWith("clip(1).mp4"))
+        val bareWithSpaces = video("""![Clip](/storage/emulated/0/Project/Ticket Booking/clip.mp4 "Clip title")""")
+        assertEquals("/storage/emulated/0/Project/Ticket Booking/clip.mp4", bareWithSpaces.url)
     }
 }
